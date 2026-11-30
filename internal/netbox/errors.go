@@ -42,11 +42,17 @@ func newAPIError(method, path string, resp *http.Response, body []byte, scrub fu
 }
 
 // detail pulls the useful message out of NetBox's several error shapes:
-// {"detail"}, the 500 {"error","exception"}, or a field-error map/list.
+// {"detail"} (plus, for 4.7+ bulk writes, per-object "errors" keyed by index
+// or id), the 500 {"error","exception"}, or a field-error map/list.
 func detail(body []byte) string {
 	var m map[string]any
 	if json.Unmarshal(body, &m) == nil {
 		if d, ok := m["detail"].(string); ok {
+			if errs, ok := m["errors"]; ok {
+				if b, err := json.Marshal(errs); err == nil {
+					d += " " + string(b)
+				}
+			}
 			return d
 		}
 		if msg, ok := m["error"].(string); ok {

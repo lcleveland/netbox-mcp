@@ -30,19 +30,22 @@ var Resources = []Resource{
 	{Name: "netbox_location", Group: "dcim", Path: "/api/dcim/locations/", Title: "Locations",
 		Description: "Locations within a site (floors, rooms; nested). Filters: name, slug, q, site_id, parent_id, status, tenant, tag."},
 	{Name: "netbox_rack", Group: "dcim", Path: "/api/dcim/racks/", Title: "Racks",
-		Description: "Equipment racks. Filters: name, q, site_id, location_id, status, role, tenant, tag."},
+		Description: "Equipment racks. Filters: name, q, site_id, location_id, group_id, status, role, tenant, tag."},
+	{Name: "netbox_rack_group", Group: "dcim", Path: "/api/dcim/rack-groups/", Title: "Rack groups",
+		Description: "Rack groups (free-form grouping of racks, independent of location). Filters: name, slug, q, tag. Racks reference one via group."},
 	{Name: "netbox_device", Group: "dcim", Path: "/api/dcim/devices/", Title: "Devices",
 		Description: "Physical devices (switches, servers, firewalls...). Filters: name, q, site_id, location_id, rack_id, role, manufacturer, device_type, platform, serial, asset_tag, status, primary_ip4, tenant, tag. " +
 			"Creating a device needs name, device_type, role and site ids."},
 	{Name: "netbox_interface", Group: "dcim", Path: "/api/dcim/interfaces/", Title: "Device interfaces",
-		Description: "Interfaces on devices. Filters: device, device_id, name, q, type, enabled, mgmt_only, mac_address, vlan_id, cabled, connected, tag."},
+		Description: "Interfaces on devices. Filters: device, device_id, name, q, type, enabled, mgmt_only, mac_address, vlan_id, cabled, connected, tag. " +
+			"Set the primary MAC in the same create/update with mac_address (a MAC string; created if new, null clears) or primary_mac_address (an existing MAC id)."},
 	{Name: "netbox_cable", Group: "dcim", Path: "/api/dcim/cables/", Title: "Cables",
 		Description: "Cables between interfaces, ports and circuits. Filters: device, device_id, site_id, rack_id, type, status, label, color, tag. " +
 			"a_terminations/b_terminations are lists of {object_type, object_id}."},
 	{Name: "netbox_manufacturer", Group: "dcim", Path: "/api/dcim/manufacturers/", Title: "Manufacturers",
 		Description: "Hardware manufacturers (vendors). Filters: name, slug, q, tag."},
 	{Name: "netbox_device_type", Group: "dcim", Path: "/api/dcim/device-types/", Title: "Device types",
-		Description: "Device models (make and model). Filters: model, slug, part_number, q, manufacturer, manufacturer_id, u_height, subdevice_role, airflow, tag. " +
+		Description: "Device models (make and model). Filters: model, slug, part_number, q, manufacturer, manufacturer_id, u_height, subdevice_role, airflow, end_of_life (date; __lt/__gte etc.), tag. " +
 			"Creating a device type needs manufacturer id, model and slug."},
 	{Name: "netbox_device_role", Group: "dcim", Path: "/api/dcim/device-roles/", Title: "Device roles",
 		Description: "Device roles (core switch, firewall, server...; nested). Filters: name, slug, q, color, vm_role, parent_id, tag."},
@@ -56,7 +59,8 @@ var Resources = []Resource{
 			"Creating one needs device id and name."},
 	{Name: "netbox_mac_address", Group: "dcim", Path: "/api/dcim/mac-addresses/", Title: "MAC addresses",
 		Description: "MAC addresses, assigned to device or VM interfaces. Filters: mac_address, q, device, device_id, virtual_machine, virtual_machine_id, interface_id, vminterface_id, assigned, primary, tag. " +
-			"To find which interface has a MAC, list with mac_address and read assigned_object."},
+			"To find which interface has a MAC, list with mac_address and read assigned_object. is_primary is read-only; " +
+			"make a MAC primary by setting the interface's mac_address or primary_mac_address."},
 	{Name: "netbox_virtual_chassis", Group: "dcim", Path: "/api/dcim/virtual-chassis/", Title: "Virtual chassis",
 		Description: "Virtual chassis (switch stacks); member devices carry virtual_chassis and vc_position. Filters: name, domain, q, site_id, master_id, tenant, tag."},
 
@@ -86,9 +90,12 @@ var Resources = []Resource{
 
 	// virtualization
 	{Name: "netbox_virtual_machine", Group: "virtualization", Path: "/api/virtualization/virtual-machines/", Title: "Virtual machines",
-		Description: "Virtual machines. Filters: name, q, cluster_id, site_id, role, platform, status, primary_ip4, tenant, tag."},
+		Description: "Virtual machines. Filters: name, q, cluster_id, site_id, role, platform, virtual_machine_type, virtual_machine_type_id, status, primary_ip4, tenant, tag."},
+	{Name: "netbox_virtual_machine_type", Group: "virtualization", Path: "/api/virtualization/virtual-machine-types/", Title: "Virtual machine types",
+		Description: "Virtual machine types (sizing templates: default_platform, default_vcpus, default_memory). Filters: name, slug, q, default_platform, default_platform_id, default_vcpus, default_memory, tag."},
 	{Name: "netbox_vm_interface", Group: "virtualization", Path: "/api/virtualization/interfaces/", Title: "VM interfaces",
-		Description: "Interfaces on virtual machines. Filters: virtual_machine, virtual_machine_id, name, q, enabled, mac_address, vlan_id, tag."},
+		Description: "Interfaces on virtual machines. Filters: virtual_machine, virtual_machine_id, name, q, enabled, mac_address, vlan_id, tag. " +
+			"Set the primary MAC in the same create/update with mac_address (a MAC string; created if new, null clears) or primary_mac_address (an existing MAC id)."},
 
 	// extras
 	{Name: "netbox_journal_entry", Group: "extras", Path: "/api/extras/journal-entries/", Title: "Journal entries",
@@ -101,5 +108,6 @@ var Resources = []Resource{
 			"Every write through this server returns a request_id to look up here."},
 	{Name: "netbox_custom_field", Group: "extras", Path: "/api/extras/custom-fields/", Title: "Custom field definitions", ReadOnly: true,
 		Description: "Definitions of custom fields: name, type, which object types they apply to, choices and validation. Filters: name, q, type, object_type (e.g. dcim.device), required. " +
-			"Look these up before writing custom_fields on an object; unknown names are rejected."},
+			"Look these up before writing custom_fields on an object; unknown names are rejected. " +
+			"Since NetBox 4.7, select/multiselect values read back as {value, label} objects, but writes take the raw value."},
 }

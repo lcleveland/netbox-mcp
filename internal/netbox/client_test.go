@@ -91,6 +91,7 @@ func TestErrorHints(t *testing.T) {
 		{412, `{"detail":"Precondition failed."}`, "Re-read"},
 		{500, `{"error":"operating in maintenance mode","exception":"ReadOnlyError"}`, "maintenance"},
 		{400, `{"name":["This field is required."]}`, "This field is required"},
+		{400, `{"detail":"1 of 2 objects failed validation.","errors":[{"index":1,"errors":{"name":["This field is required."]}}]}`, `failed validation. [{"errors":{"name":["This field is required."]},"index":1}]`},
 	}
 	for _, tc := range cases {
 		c := newTest(t, func(w http.ResponseWriter, r *http.Request) {
