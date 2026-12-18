@@ -1,6 +1,6 @@
 # netbox-mcp
 
-An MCP server for [NetBox](https://netboxlabs.com/docs/netbox/) 4.6+, written in Go. It serves over stdio or streamable HTTP and is packaged as a Nix flake with a NixOS module.
+An MCP server for [NetBox](https://netboxlabs.com/docs/netbox/) 4.7+, written in Go. It serves over stdio or streamable HTTP and is packaged as a Nix flake with a NixOS module.
 
 The server is read-only by default. Writes are enabled per verb, and every write carries a reason that NetBox records in its changelog.
 

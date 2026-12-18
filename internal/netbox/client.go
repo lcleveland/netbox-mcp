@@ -1,4 +1,4 @@
-// Package netbox is a small REST client for NetBox 4.6+: v2 bearer auth,
+// Package netbox is a small REST client for NetBox 4.7+: v2 bearer auth,
 // retry with backoff, and errors that tell the model what to do next.
 package netbox
 

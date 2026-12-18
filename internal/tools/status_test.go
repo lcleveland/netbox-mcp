@@ -24,7 +24,7 @@ func TestStatus(t *testing.T) {
 
 	cs = session(t, nil, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/status/" {
-			w.Write([]byte(`{"netbox-version":"4.6.9","rq-workers-running":1}`))
+			w.Write([]byte(`{"netbox-version":"4.7.6","rq-workers-running":1}`))
 			return
 		}
 		w.WriteHeader(403)
@@ -37,8 +37,8 @@ func TestStatus(t *testing.T) {
 }
 
 func TestAtLeast(t *testing.T) {
-	for v, want := range map[string]bool{"4.6.9": true, "4.7": true, "5.0.0": true, "4.5.10": false, "": false, "x.y": false} {
-		if atLeast(v, 4, 6) != want {
+	for v, want := range map[string]bool{"4.7.6": true, "4.7": true, "5.0.0": true, "4.6.9": false, "": false, "x.y": false} {
+		if atLeast(v, 4, 7) != want {
 			t.Errorf("atLeast(%q) != %v", v, want)
 		}
 	}

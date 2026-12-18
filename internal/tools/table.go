@@ -26,7 +26,8 @@ var Resources = []Resource{
 
 	// dcim
 	{Name: "netbox_site", Group: "dcim", Path: "/api/dcim/sites/", Title: "Sites",
-		Description: "Sites (buildings/campuses). Filters: name, slug, q, region, group, status, tenant, tag."},
+		Description: "Sites (buildings/campuses). Filters: name, slug, q, region, group, status, tenant, tag. get includes asns (NetBox 4.8 drops them unless asked).",
+		GetQuery:    "include=asns"},
 	{Name: "netbox_location", Group: "dcim", Path: "/api/dcim/locations/", Title: "Locations",
 		Description: "Locations within a site (floors, rooms; nested). Filters: name, slug, q, site_id, parent_id, status, tenant, tag."},
 	{Name: "netbox_rack", Group: "dcim", Path: "/api/dcim/racks/", Title: "Racks",
@@ -35,7 +36,8 @@ var Resources = []Resource{
 		Description: "Rack groups (free-form grouping of racks, independent of location). Filters: name, slug, q, tag. Racks reference one via group."},
 	{Name: "netbox_device", Group: "dcim", Path: "/api/dcim/devices/", Title: "Devices",
 		Description: "Physical devices (switches, servers, firewalls...). Filters: name, q, site_id, location_id, rack_id, role, manufacturer, device_type, platform, serial, asset_tag, status, primary_ip4, tenant, tag. " +
-			"Creating a device needs name, device_type, role and site ids."},
+			"Creating a device needs name, device_type, role and site ids. get leaves out config_context; read it with netbox_api GET /api/dcim/devices/<id>/?fields=config_context.",
+		GetQuery: "omit=config_context"},
 	{Name: "netbox_interface", Group: "dcim", Path: "/api/dcim/interfaces/", Title: "Device interfaces",
 		Description: "Interfaces on devices. Filters: device, device_id, name, q, type, enabled, mgmt_only, mac_address, vlan_id, cabled, connected, tag. " +
 			"Set the primary MAC in the same create/update with mac_address (a MAC string; created if new, null clears) or primary_mac_address (an existing MAC id)."},
@@ -66,7 +68,8 @@ var Resources = []Resource{
 
 	// circuits
 	{Name: "netbox_provider", Group: "circuits", Path: "/api/circuits/providers/", Title: "Circuit providers",
-		Description: "Circuit providers (ISPs, carriers). Filters: name, slug, q, asn, site_id, tag."},
+		Description: "Circuit providers (ISPs, carriers). Filters: name, slug, q, asn, site_id, tag. get includes asns (NetBox 4.8 drops them unless asked).",
+		GetQuery:    "include=asns"},
 	{Name: "netbox_provider_account", Group: "circuits", Path: "/api/circuits/provider-accounts/", Title: "Provider accounts",
 		Description: "Accounts held with a provider. Filters: name, account, q, provider, provider_id, tag. Creating one needs provider id and account."},
 	{Name: "netbox_circuit_type", Group: "circuits", Path: "/api/circuits/circuit-types/", Title: "Circuit types",
@@ -90,7 +93,9 @@ var Resources = []Resource{
 
 	// virtualization
 	{Name: "netbox_virtual_machine", Group: "virtualization", Path: "/api/virtualization/virtual-machines/", Title: "Virtual machines",
-		Description: "Virtual machines. Filters: name, q, cluster_id, site_id, role, platform, virtual_machine_type, virtual_machine_type_id, status, primary_ip4, tenant, tag."},
+		Description: "Virtual machines. Filters: name, q, cluster_id, site_id, role, platform, virtual_machine_type, virtual_machine_type_id, status, primary_ip4, tenant, tag. " +
+			"get leaves out config_context; read it with netbox_api GET /api/virtualization/virtual-machines/<id>/?fields=config_context.",
+		GetQuery: "omit=config_context"},
 	{Name: "netbox_virtual_machine_type", Group: "virtualization", Path: "/api/virtualization/virtual-machine-types/", Title: "Virtual machine types",
 		Description: "Virtual machine types (sizing templates: default_platform, default_vcpus, default_memory). Filters: name, slug, q, default_platform, default_platform_id, default_vcpus, default_memory, tag."},
 	{Name: "netbox_vm_interface", Group: "virtualization", Path: "/api/virtualization/interfaces/", Title: "VM interfaces",

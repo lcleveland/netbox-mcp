@@ -92,6 +92,10 @@ pkgs.testers.runNixOSTest {
         assert ch["count"] == 1 and ch["results"][0]["message"] == "vm test site", ch
         tool("netbox_site", {"action": "create", "body": {"name": "No Reason", "slug": "no-reason"}}, want_error=True)
 
+    with subtest("get sends its default query"):
+        site_id = tool("netbox_site", {"action": "list", "query": {"slug": "vm-test"}})["results"][0]["id"]
+        assert "asns" in tool("netbox_site", {"action": "get", "id": site_id}), "include=asns broke site get"
+
     with subtest("list and allocate"):
         p = tool("netbox_prefix", {"action": "create", "reason": "vm test", "body": {"prefix": "10.9.0.0/29"}})
         pid = p["result"]["id"]

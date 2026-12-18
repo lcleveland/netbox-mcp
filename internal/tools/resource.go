@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ type Resource struct {
 	Title       string
 	Description string // what it is and useful filters; action help is appended
 	ReadOnly    bool   // only list/get, whatever the flags say
+	GetQuery    string // query sent on get, e.g. omit=config_context
 }
 
 type Action string
@@ -113,7 +115,11 @@ func (d Deps) resourceCall(ctx context.Context, r Resource, in Input) (any, erro
 		if in.ID <= 0 {
 			return nil, errors.New("get needs id")
 		}
-		resp, err := d.Client.Do(ctx, http.MethodGet, item(in.ID), nil, nil, nil)
+		q, err := url.ParseQuery(r.GetQuery)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := d.Client.Do(ctx, http.MethodGet, item(in.ID), q, nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -167,7 +173,7 @@ func actionHelp(actions []Action, maxBulk int, readOnly bool) string {
 	b.WriteString("list returns brief objects by default (pass fields for specific ones) with count and next_offset; get returns the full object plus _etag.")
 	if slices.ContainsFunc(actions, Action.write) {
 		fmt.Fprintf(&b, " Writes require reason (stored as the changelog message). body may be an array of up to %d objects for an all-or-nothing bulk write.", maxBulk)
-		b.WriteString(" Writing tags replaces the whole set; use add_tags/remove_tags to change it incrementally. Tags are given by id or name. custom_fields on update are merged into existing values; look up definitions with netbox_custom_field.")
+		b.WriteString(" Writing tags replaces the whole set; use add_tags/remove_tags to change it incrementally. Tags are given by id or name. custom_fields on update are merged into existing values; look up definitions with netbox_custom_field. Selection custom fields read back as {value, label} but are written as the raw value.")
 		if slices.Contains(actions, Update) {
 			b.WriteString(" Pass if_match (the _etag from get) to avoid overwriting a concurrent edit.")
 		}

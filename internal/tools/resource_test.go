@@ -80,7 +80,7 @@ func TestListTruncation(t *testing.T) {
 
 func TestGetETag(t *testing.T) {
 	cs := session(t, nil, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/dcim/devices/7/" || r.URL.RawQuery != "" {
+		if r.URL.Path != "/api/dcim/devices/7/" || r.URL.RawQuery != "omit=config_context" {
 			t.Errorf("get path %s?%s", r.URL.Path, r.URL.RawQuery)
 		}
 		w.Header().Set("ETag", `W/"2026-01-01"`)

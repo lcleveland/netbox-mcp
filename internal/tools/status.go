@@ -50,8 +50,8 @@ func registerStatus(s *mcp.Server, d Deps) {
 					}
 				}
 			}
-			if !atLeast(out.NetBoxVersion, 4, 6) {
-				out.Warnings = append(out.Warnings, "NetBox "+out.NetBoxVersion+" is older than the supported 4.6; some features (v2 tokens, add_tags, If-Match) may not work")
+			if !atLeast(out.NetBoxVersion, 4, 7) {
+				out.Warnings = append(out.Warnings, "NetBox "+out.NetBoxVersion+" is older than the supported 4.7; some features (service port_mappings, interface mac_address, device type end_of_life, per-item bulk errors) may not work")
 			}
 		case errors.As(err, &ae):
 			// An HTTP error still proves the host answers.
