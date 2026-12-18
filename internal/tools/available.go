@@ -14,8 +14,8 @@ import (
 
 type AvailableInput struct {
 	Action   string `json:"action" jsonschema:"list free space, or allocate from it"`
-	Kind     string `json:"kind" jsonschema:"ip: free IPs in a prefix; ip_in_range: free IPs in an IP range; prefix: free child prefixes in a prefix; vlan: free VLAN IDs in a VLAN group"`
-	ParentID int    `json:"parent_id" jsonschema:"id of the parent prefix, IP range or VLAN group"`
+	Kind     string `json:"kind" jsonschema:"ip: free IPs in a prefix; ip_in_range: free IPs in an IP range; prefix: free child prefixes in a prefix; vlan: free VLAN IDs in a VLAN group; mac: free MAC addresses in a MAC block (NetBox 4.8+)"`
+	ParentID int    `json:"parent_id" jsonschema:"id of the parent prefix, IP range, VLAN group or MAC block"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"list only: max results (default 50, max 200)"`
 	Body     any    `json:"body,omitempty" jsonschema:"allocate: fields for the new object(s), e.g. {\"description\": \"...\"} for an IP, {\"prefix_length\": 24} for a prefix, {\"name\": \"...\"} for a VLAN; an array allocates several at once (all or nothing). Omit for one IP with defaults"`
 	Reason   string `json:"reason,omitempty" jsonschema:"required for allocate: why, recorded as the NetBox changelog message"`
@@ -26,11 +26,12 @@ var availablePaths = map[string]string{
 	"ip_in_range": "/api/ipam/ip-ranges/%d/available-ips/",
 	"prefix":      "/api/ipam/prefixes/%d/available-prefixes/",
 	"vlan":        "/api/ipam/vlan-groups/%d/available-vlans/",
+	"mac":         "/api/dcim/mac-blocks/%d/available-mac-addresses/",
 }
 
 func registerAvailable(s *mcp.Server, d Deps) error {
 	actions := []any{"list"}
-	desc := "Find free IP addresses, child prefixes or VLAN IDs inside a parent prefix, IP range or VLAN group."
+	desc := "Find free IP addresses, child prefixes, VLAN IDs or MAC addresses inside a parent prefix, IP range, VLAN group or MAC block (mac needs NetBox 4.8+)."
 	if d.Config.AllowCreate {
 		actions = append(actions, "allocate")
 		desc += fmt.Sprintf(" allocate atomically creates the next free object(s) (up to %d per call; all or nothing, "+
@@ -44,7 +45,7 @@ func registerAvailable(s *mcp.Server, d Deps) error {
 		return err
 	}
 	schema.Properties["action"].Enum = actions
-	schema.Properties["kind"].Enum = []any{"ip", "ip_in_range", "prefix", "vlan"}
+	schema.Properties["kind"].Enum = []any{"ip", "ip_in_range", "prefix", "vlan", "mac"}
 	schema.Required = []string{"action", "kind", "parent_id"}
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -53,13 +54,18 @@ func registerAvailable(s *mcp.Server, d Deps) error {
 		Description: desc,
 		InputSchema: schema,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !d.Config.AllowCreate, DestructiveHint: new(false), OpenWorldHint: new(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in AvailableInput) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in AvailableInput) (*mcp.CallToolResult, any, error) {
 		tmpl, ok := availablePaths[in.Kind]
 		if !ok {
 			return nil, nil, fmt.Errorf("unknown kind %q", in.Kind)
 		}
 		if in.ParentID <= 0 {
 			return nil, nil, errors.New("parent_id is required")
+		}
+		if in.Kind == "mac" {
+			if err := d.needs(ctx, 8, "kind mac"); err != nil {
+				return nil, nil, err
+			}
 		}
 		path := fmt.Sprintf(tmpl, in.ParentID)
 		switch {
@@ -87,7 +93,11 @@ func registerAvailable(s *mcp.Server, d Deps) error {
 			if body == nil {
 				body = map[string]any{}
 			}
-			out, err := d.doWrite(ctx, write{tool: "netbox_available", action: "allocate", method: http.MethodPost, path: path, body: body, reason: in.Reason})
+			w := write{tool: "netbox_available", action: "allocate", method: http.MethodPost, path: path, body: body, reason: in.Reason}
+			if ask, err := d.confirm(ctx, req, w, false, in.Kind+" in parent "+strconv.Itoa(in.ParentID)+", "+describeBody(body), in); ask != nil || err != nil {
+				return ask, nil, err
+			}
+			out, err := d.doWrite(ctx, w)
 			return nil, out, err
 		}
 		return nil, nil, fmt.Errorf("action %q is not available", in.Action)

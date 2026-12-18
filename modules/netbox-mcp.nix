@@ -22,6 +22,7 @@ let
     "virtualization"
     "extras"
     "circuits"
+    "vpn"
   ];
   isLoopback = a: a == "::1" || a == "localhost" || lib.hasPrefix "127." a;
   inStore = p: p != null && lib.hasPrefix builtins.storeDir p;

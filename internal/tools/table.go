@@ -5,8 +5,10 @@ package tools
 var Resources = []Resource{
 	// ipam
 	{Name: "netbox_prefix", Group: "ipam", Path: "/api/ipam/prefixes/", Title: "IP prefixes",
-		Description: "IPv4/IPv6 prefixes (subnets). Filters: prefix, q, within, within_include, contains, vrf_id, site_id, vlan_id, status, role, tenant, tag, family (4|6), mask_length. " +
-			"For free space inside a prefix use netbox_available."},
+		Description: "IPv4/IPv6 prefixes (subnets). Filters: prefix, q, within, within_include, contains, vrf_id, site_id, vlan_id, status, role, tenant, tag, family (4|6), mask_length, " +
+			"classification (NetBox 4.8+: public, private, shared, loopback, link-local, documentation, multicast, benchmarking, special-purpose; read-only, derived from the prefix). " +
+			"For free space inside a prefix use netbox_available.",
+		Newer: map[string]int{"classification": 8}},
 	{Name: "netbox_ip_address", Group: "ipam", Path: "/api/ipam/ip-addresses/", Title: "IP addresses",
 		Description: "Individual IP addresses (with mask). Filters: address, q, parent (prefix), vrf_id, device, device_id, virtual_machine, interface_id, status, role, dns_name, tenant, tag. " +
 			"To find which device has an IP, list with address and read assigned_object."},
@@ -40,7 +42,10 @@ var Resources = []Resource{
 		GetQuery: "omit=config_context"},
 	{Name: "netbox_interface", Group: "dcim", Path: "/api/dcim/interfaces/", Title: "Device interfaces",
 		Description: "Interfaces on devices. Filters: device, device_id, name, q, type, enabled, mgmt_only, mac_address, vlan_id, cabled, connected, tag. " +
-			"Set the primary MAC in the same create/update with mac_address (a MAC string; created if new, null clears) or primary_mac_address (an existing MAC id)."},
+			"Set the primary MAC in the same create/update with mac_address (a MAC string; created if new, null clears) or primary_mac_address (an existing MAC id). " +
+			"Breakout ports: channels on the parent is its number of channels; each channel is a subinterface of type channel with parent and channel_id. " +
+			"LAG interfaces (type lag) take lag_mode and lag_hash_policy, also as filters (NetBox 4.8+).",
+		Newer: map[string]int{"lag_mode": 8, "lag_hash_policy": 8}},
 	{Name: "netbox_cable", Group: "dcim", Path: "/api/dcim/cables/", Title: "Cables",
 		Description: "Cables between interfaces, ports and circuits. Filters: device, device_id, site_id, rack_id, type, status, label, color, tag. " +
 			"a_terminations/b_terminations are lists of {object_type, object_id}."},
@@ -55,7 +60,12 @@ var Resources = []Resource{
 		Description: "Platforms (operating systems such as IOS, Junos, Windows; nested). Filters: name, slug, q, manufacturer, manufacturer_id, parent_id, tag."},
 	{Name: "netbox_module", Group: "dcim", Path: "/api/dcim/modules/", Title: "Modules",
 		Description: "Modules installed in device module bays (line cards, PSUs, transceivers). Filters: q, device, device_id, site_id, module_type, module_type_id, module_bay_id, manufacturer, serial, asset_tag, status, tag. " +
-			"Creating a module needs device, module_bay and module_type ids."},
+			"Creating a module needs device, module_bay and module_type ids. " +
+			"Move an installed module, with its components and child modules, by updating module_bay (a bay on another device works only if its components carry no cables or device-scoped config); " +
+			"a bay and a module type that both declare module bay types must share one."},
+	{Name: "netbox_module_bay_type", Group: "dcim", Path: "/api/dcim/module-bay-types/", Title: "Module bay types",
+		Description: "Kinds of module bay (an SFP28 cage, a PCIe x16 slot) assigned to module bays, bay templates and module types. Filters: name, slug, q, color, manufacturer, manufacturer_id, module_type_id, module_bay_template_id, module_bay_id. " +
+			"Creating one needs name and slug."},
 	{Name: "netbox_inventory_item", Group: "dcim", Path: "/api/dcim/inventory-items/", Title: "Inventory items",
 		Description: "Inventory items inside devices (parts, licences, optics; nested). Filters: name, q, device, device_id, site_id, manufacturer, role, serial, asset_tag, part_id, status, discovered, parent_id, tag. " +
 			"Creating one needs device id and name."},
@@ -65,6 +75,17 @@ var Resources = []Resource{
 			"make a MAC primary by setting the interface's mac_address or primary_mac_address."},
 	{Name: "netbox_virtual_chassis", Group: "dcim", Path: "/api/dcim/virtual-chassis/", Title: "Virtual chassis",
 		Description: "Virtual chassis (switch stacks); member devices carry virtual_chassis and vc_position. Filters: name, domain, q, site_id, master_id, tenant, tag."},
+	{Name: "netbox_mac_block", Group: "dcim", Path: "/api/dcim/mac-blocks/", Title: "MAC blocks", Since: 8,
+		Description: "Blocks of MAC addresses (NetBox 4.8+), like prefixes for MACs. Filters: name, q, prefix, prefix_length, contains (a MAC), enforce_unique, tag. " +
+			"For free addresses in a block, or to allocate one, use netbox_available with kind mac."},
+	{Name: "netbox_cooling_source", Group: "dcim", Path: "/api/dcim/cooling-sources/", Title: "Cooling sources",
+		Description: "Facility cooling plant (chillers, cooling towers, dry coolers, facility water) at a site or location. Filters: name, q, site, site_id, location, location_id, region, site_group, type, status, fluid_type, tag."},
+	{Name: "netbox_cooling_feed", Group: "dcim", Path: "/api/dcim/cooling-feeds/", Title: "Cooling feeds",
+		Description: "Coolant loops from a cooling source to a rack. Filters: name, q, site, site_id, cooling_source_id, rack_id, status, max_flow_unit, tag."},
+	{Name: "netbox_cooling_intake", Group: "dcim", Path: "/api/dcim/cooling-intakes/", Title: "Cooling intakes",
+		Description: "Coolant intakes on devices (cold plates, a CDU's facility water inlet); each may name the upstream outflow. Filters: device, device_id, name, q, type, cooling_outflow_id, tag."},
+	{Name: "netbox_cooling_outflow", Group: "dcim", Path: "/api/dcim/cooling-outflows/", Title: "Cooling outflows",
+		Description: "Coolant outlets on CDUs and manifolds that supply downstream intakes. Filters: device, device_id, name, q, type, cooling_intake_id, tag."},
 
 	// circuits
 	{Name: "netbox_provider", Group: "circuits", Path: "/api/circuits/providers/", Title: "Circuit providers",
@@ -115,4 +136,24 @@ var Resources = []Resource{
 		Description: "Definitions of custom fields: name, type, which object types they apply to, choices and validation. Filters: name, q, type, object_type (e.g. dcim.device), required. " +
 			"Look these up before writing custom_fields on an object; unknown names are rejected. " +
 			"Since NetBox 4.7, select/multiselect values read back as {value, label} objects, but writes take the raw value."},
+	{Name: "netbox_job", Group: "extras", Path: "/api/core/jobs/", Title: "Background jobs", ReadOnly: true,
+		Description: "NetBox background jobs: bulk writes run with background, scripts, data syncs. Filters: q, name, status (pending|scheduled|running|completed|errored|failed), user, object_type, object_id, created__after, completed__after, " +
+			"source and is_system (NetBox 4.8+). get shows status, error and data (what the synchronous request would have returned).",
+		Newer: map[string]int{"source": 8, "is_system": 8, "access": 8}},
+
+	// vpn
+	{Name: "netbox_l2vpn", Group: "vpn", Path: "/api/vpn/l2vpns/", Title: "L2VPNs",
+		Description: "Layer 2 VPNs (VPLS, VXLAN, EVPN, pseudowires...). Filters: name, slug, q, identifier, type, status, tenant, import_target, export_target, tag. " +
+			"Creating one needs name, slug and type."},
+	{Name: "netbox_l2vpn_termination", Group: "vpn", Path: "/api/vpn/l2vpn-terminations/", Title: "L2VPN terminations",
+		Description: "Where an L2VPN ends: an interface, VM interface or VLAN, or an IP address (NetBox 4.8+, the far end of a pseudowire). " +
+			"Filters: l2vpn, l2vpn_id, device, device_id, virtual_machine_id, interface_id, vminterface_id, vlan_id, vlan_vid, site_id, assigned_object_type, ipaddress_id (4.8+), tag. " +
+			"Create needs l2vpn id, assigned_object_type (e.g. dcim.interface) and assigned_object_id.",
+		Newer: map[string]int{"ipaddress": 8, "ipaddress_id": 8}},
+	{Name: "netbox_tunnel", Group: "vpn", Path: "/api/vpn/tunnels/", Title: "Tunnels",
+		Description: "Tunnels (IPsec, GRE, WireGuard...). Filters: name, q, status, group, group_id, encapsulation, ipsec_profile, ipsec_profile_id, tunnel_id, tenant, tag. " +
+			"Creating one needs name, status and encapsulation."},
+	{Name: "netbox_tunnel_termination", Group: "vpn", Path: "/api/vpn/tunnel-terminations/", Title: "Tunnel terminations",
+		Description: "Tunnel endpoints on interfaces or VM interfaces. Filters: tunnel, tunnel_id, role (peer|hub|spoke), termination_type, interface_id, vminterface_id, outside_ip_id, q, tag. " +
+			"Create needs tunnel id, role, termination_type (e.g. dcim.interface) and termination_id."},
 }

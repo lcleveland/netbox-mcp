@@ -9,16 +9,21 @@ The server is read-only by default. Writes are enabled per verb, and every write
 | Group | Tools |
 |---|---|
 | core (always on) | `netbox_status` (connectivity/token/version probe), `netbox_api` (any `/api/` path, verb-gated) |
-| ipam | `netbox_prefix`, `netbox_ip_address`, `netbox_ip_range`, `netbox_vlan`, `netbox_vlan_group`, `netbox_vrf`, `netbox_service`, `netbox_service_template`, `netbox_available` (free/allocate IPs, prefixes, VLANs) |
-| dcim | `netbox_site`, `netbox_location`, `netbox_rack`, `netbox_rack_group`, `netbox_device`, `netbox_interface`, `netbox_cable`, `netbox_manufacturer`, `netbox_device_type`, `netbox_device_role`, `netbox_platform`, `netbox_module`, `netbox_inventory_item`, `netbox_mac_address`, `netbox_virtual_chassis`, `netbox_trace` (cable trace from an interface; paths through front/rear ports) |
+| ipam | `netbox_prefix`, `netbox_ip_address`, `netbox_ip_range`, `netbox_vlan`, `netbox_vlan_group`, `netbox_vrf`, `netbox_service`, `netbox_service_template`, `netbox_available` (free/allocate IPs, prefixes, VLANs, and MACs on 4.8+) |
+| dcim | `netbox_site`, `netbox_location`, `netbox_rack`, `netbox_rack_group`, `netbox_device`, `netbox_interface`, `netbox_cable`, `netbox_manufacturer`, `netbox_device_type`, `netbox_device_role`, `netbox_platform`, `netbox_module`, `netbox_inventory_item`, `netbox_mac_address`, `netbox_mac_block` (4.8+), `netbox_module_bay_type`, `netbox_cooling_source`, `netbox_cooling_feed`, `netbox_cooling_intake`, `netbox_cooling_outflow`, `netbox_virtual_chassis`, `netbox_trace` (cable trace from an interface; paths through front/rear ports) |
 | circuits | `netbox_provider`, `netbox_provider_account`, `netbox_circuit_type`, `netbox_circuit`, `netbox_circuit_termination` |
 | tenancy | `netbox_tenant`, `netbox_contact`, `netbox_contact_assignment` |
 | virtualization | `netbox_virtual_machine`, `netbox_virtual_machine_type`, `netbox_vm_interface` |
-| extras | `netbox_journal_entry`, `netbox_tag`, `netbox_object_change` (changelog, read-only), `netbox_custom_field` (definitions, read-only) |
+| extras | `netbox_journal_entry`, `netbox_tag`, `netbox_object_change` (changelog, read-only), `netbox_custom_field` (definitions, read-only), `netbox_job` (background jobs, read-only) |
+| vpn | `netbox_l2vpn`, `netbox_l2vpn_termination`, `netbox_tunnel`, `netbox_tunnel_termination` |
 
 Resource tools take `action: list|get|create|update|delete`:
 - `list` returns brief objects unless you pass `fields`. It caps results at 200 items and 60 KiB, and adds a `_truncation` note when it has to cut.
-- `get` returns the full object plus its `_etag`.
+- `get` returns the full object plus its `_etag`. Device and VM `get` leave out `config_context` (NetBox 4.7 always sends it, and it can be large); site and provider `get` ask for `asns`, which 4.8 no longer sends by default.
+- `include` (NetBox 4.8+) adds optional fields, mostly related objects, with dotted paths for nested ones: `{"action": "get", "id": 7, "include": "interfaces.ip_addresses", "omit": "interfaces.device"}`. `omit` leaves fields out.
+- `background: true` runs a bulk write (body array) as a NetBox background job. NetBox answers 202 at once and validates in the worker, so check the outcome with `netbox_job get`. NetBox 4.8 deletes the result 24 hours after the job ends.
+
+**Version.** NetBox 4.7 is the floor. A 4.8-only endpoint, filter, body field or parameter (`netbox_mac_block`, `kind: mac`, prefix `classification`, interface `lag_mode`/`lag_hash_policy`, `include`, ...) is refused on 4.7 with an error naming the version, because NetBox 4.7 would ignore it and answer as if it applied (an ignored filter returns everything). The server reads the version from `/api/status/` once, when it first needs it.
 
 ## Configuration
 
@@ -48,6 +53,7 @@ There is no flag that takes the token directly.
 - Every write requires `reason`, which is sent as `changelog_message`.
 - Bulk arrays are all-or-nothing and capped at `--max-bulk`.
 - Updates accept `if_match`, which is sent as `If-Match`.
+- Deletes and bulk writes are confirmed by the person in the client, when the client supports elicitation. On protocol 2026-07-28 the question goes back as an input-required result whose request state is an HMAC (per-process key) over the tool, action and every argument, reason included; the client's retry is accepted only if it matches, within 10 minutes, once, and a declined answer is spent too. Older sessions get an elicitation request. Clients without elicitation keep the rules above alone.
 - Every write is audit-logged with NetBox's `X-Request-ID`. Look the change up with `netbox_object_change` and the query `{"request_id": ...}`.
 
 ## Nix

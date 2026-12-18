@@ -96,6 +96,32 @@ pkgs.testers.runNixOSTest {
         site_id = tool("netbox_site", {"action": "list", "query": {"slug": "vm-test"}})["results"][0]["id"]
         assert "asns" in tool("netbox_site", {"action": "get", "id": site_id}), "include=asns broke site get"
 
+    with subtest("4.7 endpoints answer; 4.8-only features refuse instead of being ignored"):
+        for t in ["netbox_module_bay_type", "netbox_cooling_source", "netbox_cooling_feed", "netbox_cooling_intake",
+                  "netbox_cooling_outflow", "netbox_l2vpn", "netbox_l2vpn_termination", "netbox_tunnel",
+                  "netbox_tunnel_termination", "netbox_job"]:
+            assert tool(t, {"action": "list"})["count"] >= 0, t
+        for t, args in [("netbox_mac_block", {"action": "list"}),
+                        ("netbox_prefix", {"action": "list", "query": {"classification": "private"}}),
+                        ("netbox_site", {"action": "get", "id": site_id, "include": "racks"}),
+                        ("netbox_available", {"action": "list", "kind": "mac", "parent_id": 1})]:
+            assert "needs NetBox 4.8" in tool(t, args, want_error=True), t
+
+    with subtest("background bulk create runs as a job"):
+        out = tool("netbox_site", {"action": "create", "reason": "vm bg", "background": True,
+                                   "body": [{"name": "BG One", "slug": "bg-one"}, {"name": "BG Two", "slug": "bg-two"}]})
+        assert out["status"] == 202, out
+        job = out["result"]["job"]["id"]
+        import time
+        for _ in range(60):
+            j = tool("netbox_job", {"action": "get", "id": job})
+            st = j["status"]["value"] if isinstance(j["status"], dict) else j["status"]
+            if st in ("completed", "errored", "failed"):
+                break
+            time.sleep(1)
+        assert st == "completed", j
+        assert tool("netbox_site", {"action": "list", "query": {"slug": ["bg-one", "bg-two"]}})["count"] == 2
+
     with subtest("list and allocate"):
         p = tool("netbox_prefix", {"action": "create", "reason": "vm test", "body": {"prefix": "10.9.0.0/29"}})
         pid = p["result"]["id"]

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,6 +26,9 @@ type Client struct {
 	Attempts  int
 	BaseDelay time.Duration
 	MaxDelay  time.Duration
+
+	mu      sync.Mutex
+	version string // from /api/status/, once known
 }
 
 // New builds a client. hc may be nil; its Timeout is the per-request timeout.
@@ -36,6 +40,31 @@ func New(base *url.URL, token string, hc *http.Client) *Client {
 }
 
 func (c *Client) BaseURL() string { return c.base.String() }
+
+// Version is the server's NetBox version from /api/status/, cached after the
+// first answer that names one.
+func (c *Client) Version(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	v := c.version
+	c.mu.Unlock()
+	if v != "" {
+		return v, nil
+	}
+	resp, err := c.Do(ctx, http.MethodGet, "/api/status/", nil, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	var st struct {
+		Version string `json:"netbox-version"`
+	}
+	if err := json.Unmarshal(resp.Body, &st); err != nil || st.Version == "" {
+		return "", fmt.Errorf("NetBox /api/status/ named no version")
+	}
+	c.mu.Lock()
+	c.version = st.Version
+	c.mu.Unlock()
+	return st.Version, nil
+}
 
 // Response is a successful (2xx) reply.
 type Response struct {

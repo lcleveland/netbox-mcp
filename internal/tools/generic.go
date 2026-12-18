@@ -68,7 +68,7 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 			DestructiveHint: new(slices.Contains(methods, http.MethodDelete)),
 			OpenWorldHint:   new(true),
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in APIInput) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in APIInput) (*mcp.CallToolResult, any, error) {
 		method := strings.ToUpper(in.Method)
 		if !slices.Contains(methods, method) {
 			return nil, nil, fmt.Errorf("method %q is not allowed (allowed: %s)", in.Method, strings.Join(methods, ", "))
@@ -85,6 +85,13 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 			w := write{tool: "netbox_api", action: strings.ToLower(method), method: method, path: path, body: in.Body, reason: in.Reason}
 			if in.IfMatch != "" {
 				w.hdr = http.Header{"If-Match": {in.IfMatch}}
+			}
+			target := path
+			if _, bulk := in.Body.([]any); bulk {
+				target += " " + describeBody(in.Body)
+			}
+			if ask, err := d.confirm(ctx, req, w, method == http.MethodDelete, target, in); ask != nil || err != nil {
+				return ask, nil, err
 			}
 			out, err := d.doWrite(ctx, w)
 			return nil, out, err

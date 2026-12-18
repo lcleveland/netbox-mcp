@@ -157,6 +157,7 @@ type write struct {
 	body         any
 	reason       string
 	hdr          http.Header
+	query        url.Values
 }
 
 func (d Deps) doWrite(ctx context.Context, w write) (any, error) {
@@ -170,7 +171,7 @@ func (d Deps) doWrite(ctx context.Context, w write) (any, error) {
 	if n > d.Config.MaxBulk {
 		return nil, fmt.Errorf("bulk write of %d objects exceeds the limit of %d; split it", n, d.Config.MaxBulk)
 	}
-	resp, err := d.Client.Do(ctx, w.method, w.path, nil, body, w.hdr)
+	resp, err := d.Client.Do(ctx, w.method, w.path, w.query, body, w.hdr)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +185,12 @@ func (d Deps) doWrite(ctx context.Context, w write) (any, error) {
 		"ids", ids(v, body), "reason", w.reason, "request_id", reqID)
 
 	out := map[string]any{"status": resp.Status}
+	if resp.Status == http.StatusAccepted { // body is {"job": {"id", "url", "status"}}
+		m, _ := v.(map[string]any)
+		job, _ := m["job"].(map[string]any)
+		out["note"] = fmt.Sprintf("queued as NetBox background job %v: validation runs in the worker, so nothing is confirmed yet. "+
+			"Check its status and data with netbox_job get id %v (NetBox 4.8 deletes the result 24h after the job ends).", job["id"], job["id"])
+	}
 	if reqID != "" {
 		out["request_id"] = reqID
 		out["changelog"] = "netbox_object_change list with query {\"request_id\": \"" + reqID + "\"}"

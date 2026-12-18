@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -73,6 +74,20 @@ func registerStatus(s *mcp.Server, d Deps) {
 		}
 		return nil, out, nil
 	})
+}
+
+// needs refuses a feature newer than the server. An older NetBox ignores an
+// unknown filter, field or param and answers as if it applied (a filter
+// would return everything), so the gate fails closed.
+func (d Deps) needs(ctx context.Context, minor int, what string) error {
+	v, err := d.Client.Version(ctx)
+	if err != nil {
+		return fmt.Errorf("%s needs NetBox 4.%d or later, and the server's version could not be read: %w", what, minor, err)
+	}
+	if !atLeast(v, 4, minor) {
+		return fmt.Errorf("%s needs NetBox 4.%d or later; this server runs %s", what, minor, v)
+	}
+	return nil
 }
 
 // atLeast compares a "major.minor[.patch]" version string.
