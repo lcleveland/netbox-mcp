@@ -226,3 +226,30 @@ func TestWrites(t *testing.T) {
 		t.Errorf("audit log: %s", logs.String())
 	}
 }
+
+func TestCapObject(t *testing.T) {
+	big := strings.Repeat("x", 1000)
+	var ifs, mods []any
+	for i := range 200 {
+		ifs = append(ifs, map[string]any{"id": i, "description": big})
+	}
+	for i := range 3 {
+		mods = append(mods, map[string]any{"id": i})
+	}
+	m := map[string]any{"id": 7, "interfaces": ifs, "modules": mods}
+	capObject(m)
+	tr, ok := m["_truncation"].(map[string]any)
+	n := len(m["interfaces"].([]any))
+	if !ok || n == 0 || n >= 200 || len(m["modules"].([]any)) != 3 || size(m) > maxBytes+1024 {
+		t.Fatalf("cap: n=%d size=%d %v", n, size(m), tr)
+	}
+	if got := tr["lists"].(map[string]any)["interfaces"].(map[string]any); got["of"] != 200 || got["returned"] != n {
+		t.Errorf("truncation note %v", got)
+	}
+
+	small := map[string]any{"id": 1, "tags": []any{"a"}}
+	capObject(small)
+	if small["_truncation"] != nil {
+		t.Errorf("small object trimmed: %v", small)
+	}
+}

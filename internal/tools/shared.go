@@ -87,6 +87,35 @@ func page(v any, offset int) map[string]any {
 	return out
 }
 
+// capObject trims an object's longest lists, halving each in turn, until it
+// fits maxBytes: children added with include are not paginated by NetBox.
+func capObject(m map[string]any) {
+	of := map[string]int{}
+	for size(m) > maxBytes {
+		k, n := "", 1
+		for key, v := range m {
+			if l, ok := v.([]any); ok && (len(l) > n || len(l) == n && key < k) {
+				k, n = key, len(l)
+			}
+		}
+		if k == "" {
+			break
+		}
+		if _, ok := of[k]; !ok {
+			of[k] = n
+		}
+		m[k] = m[k].([]any)[:n/2]
+	}
+	if len(of) > 0 {
+		lists := map[string]any{}
+		for k, n := range of {
+			lists[k] = map[string]any{"returned": len(m[k].([]any)), "of": n}
+		}
+		m["_truncation"] = map[string]any{"lists": lists,
+			"note": "object too large; drop include, or list those children with their own tool filtered by this id"}
+	}
+}
+
 func size(v any) int {
 	b, _ := json.Marshal(v)
 	return len(b)

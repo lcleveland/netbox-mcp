@@ -193,6 +193,9 @@ func (d Deps) resourceCall(ctx context.Context, req *mcp.CallToolRequest, r Reso
 			return nil, nil, err
 		}
 		m, _ := strip(v).(map[string]any)
+		if m != nil {
+			capObject(m)
+		}
 		if m != nil && resp.Header.Get("ETag") != "" {
 			m["_etag"] = resp.Header.Get("ETag")
 		}

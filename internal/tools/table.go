@@ -38,8 +38,9 @@ var Resources = []Resource{
 		Description: "Rack groups (free-form grouping of racks, independent of location). Filters: name, slug, q, tag. Racks reference one via group."},
 	{Name: "netbox_device", Group: "dcim", Path: "/api/dcim/devices/", Title: "Devices",
 		Description: "Physical devices (switches, servers, firewalls...). Filters: name, q, site_id, location_id, rack_id, role, manufacturer, device_type, platform, serial, asset_tag, status, primary_ip4, tenant, tag. " +
-			"Creating a device needs name, device_type, role and site ids. get leaves out config_context; read it with netbox_api GET /api/dcim/devices/<id>/?fields=config_context.",
-		GetQuery: "omit=config_context"},
+			"Creating a device needs name, device_type, role and site ids; replicate_components: false skips copying the device type's components (NetBox 4.8+). get leaves out config_context; read it with netbox_api GET /api/dcim/devices/<id>/?fields=config_context.",
+		GetQuery: "omit=config_context",
+		Newer:    map[string]int{"replicate_components": 8}},
 	{Name: "netbox_interface", Group: "dcim", Path: "/api/dcim/interfaces/", Title: "Device interfaces",
 		Description: "Interfaces on devices. Filters: device, device_id, name, q, type, enabled, mgmt_only, mac_address, vlan_id, cabled, connected, tag. " +
 			"Set the primary MAC in the same create/update with mac_address (a MAC string; created if new, null clears) or primary_mac_address (an existing MAC id). " +
