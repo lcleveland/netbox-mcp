@@ -103,6 +103,30 @@ in
         refute "/run/secrets/bearer" cmd
       '';
 
+  module-claude-code =
+    let
+      on = evalModule (base {
+        claudeCode.serverName = "nb";
+      });
+      off = evalModule (base {
+        claudeCode.permissions = false;
+      });
+      cli = evalModule { services.netbox-mcp.installCli = true; };
+      file = "claude-code/managed-settings.d/netbox-mcp.json";
+    in
+    assert
+      on.environment.etc.${file}.text == builtins.toJSON {
+        permissions = {
+          allow = [ "mcp__nb__*" ];
+          ask = [ "mcp__nb__*_write" ];
+        };
+      }
+      || throw "claude-code drop-in: ${on.environment.etc.${file}.text}";
+    assert
+      !(off.environment.etc ? ${file}) || throw "claude-code drop-in installed with permissions = false";
+    assert cli.environment.etc ? ${file} || throw "claude-code drop-in missing with installCli only";
+    pkgs.runCommand "netbox-mcp-claude-code" { } "touch $out";
+
   module-delete-warns =
     let
       config = evalModule (base {

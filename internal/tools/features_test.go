@@ -101,7 +101,7 @@ func TestVersionGate(t *testing.T) {
 	}{
 		{"netbox_prefix", map[string]any{"action": "list", "query": map[string]any{"classification": "private"}}, "classification=private"},
 		{"netbox_prefix", map[string]any{"action": "list", "query": map[string]any{"classification__n": "public"}}, "classification__n=public"},
-		{"netbox_interface", map[string]any{"action": "update", "id": 3, "reason": "r", "body": map[string]any{"lag_mode": "active"}}, "PATCH /api/dcim/interfaces/3/"},
+		{"netbox_interface_write", map[string]any{"action": "update", "id": 3, "reason": "r", "body": map[string]any{"lag_mode": "active"}}, "PATCH /api/dcim/interfaces/3/"},
 		{"netbox_mac_block", map[string]any{"action": "list"}, "GET /api/dcim/mac-blocks/"},
 		{"netbox_device", map[string]any{"action": "get", "id": 7, "include": "interfaces.ip_addresses", "omit": "interfaces.device"},
 			"include=interfaces.ip_addresses&omit=config_context%2Cinterfaces.device"},
@@ -136,11 +136,11 @@ func TestVersionGate(t *testing.T) {
 
 func TestBackgroundBulk(t *testing.T) {
 	cs, f := featureSession(t, "4.7.6", nil, nil)
-	if _, isErr, _ := call(t, cs, "netbox_site", map[string]any{"action": "update", "id": 1, "reason": "r", "background": true, "body": map[string]any{"name": "x"}}); !isErr {
+	if _, isErr, _ := call(t, cs, "netbox_site_write", map[string]any{"action": "update", "id": 1, "reason": "r", "background": true, "body": map[string]any{"name": "x"}}); !isErr {
 		t.Error("background on a single write accepted")
 	}
 	f.status = http.StatusAccepted
-	out, isErr, text := call(t, cs, "netbox_site", map[string]any{"action": "update", "reason": "r", "background": true,
+	out, isErr, text := call(t, cs, "netbox_site_write", map[string]any{"action": "update", "reason": "r", "background": true,
 		"body": []any{map[string]any{"id": 1, "name": "x"}}})
 	if isErr || out["status"] != float64(202) || !strings.Contains(fmt.Sprint(out["note"]), "netbox_job get id 42") {
 		t.Fatalf("background: %v %s", out, text)
@@ -161,10 +161,10 @@ func TestDestructiveWriteConfirmed(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"netbox_site", map[string]any{"action": "delete", "id": 5, "reason": "gone"}, "netbox_site delete on id 5"},
-		{"netbox_site", map[string]any{"action": "update", "reason": "gone", "body": []any{map[string]any{"id": 5, "status": "retired"}}}, "netbox_site update on 1 objects (ids 5)"},
-		{"netbox_api", map[string]any{"method": "DELETE", "path": "/api/dcim/sites/5/", "reason": "gone"}, "netbox_api delete on /api/dcim/sites/5/"},
-		{"netbox_available", map[string]any{"action": "allocate", "kind": "ip", "parent_id": 2, "reason": "gone", "body": []any{map[string]any{}, map[string]any{}}}, "netbox_available allocate on ip in parent 2, 2 objects"},
+		{"netbox_site_write", map[string]any{"action": "delete", "id": 5, "reason": "gone"}, "netbox_site_write delete on id 5"},
+		{"netbox_site_write", map[string]any{"action": "update", "reason": "gone", "body": []any{map[string]any{"id": 5, "status": "retired"}}}, "netbox_site_write update on 1 objects (ids 5)"},
+		{"netbox_api_write", map[string]any{"method": "DELETE", "path": "/api/dcim/sites/5/", "reason": "gone"}, "netbox_api_write delete on /api/dcim/sites/5/"},
+		{"netbox_available_write", map[string]any{"action": "allocate", "kind": "ip", "parent_id": 2, "reason": "gone", "body": []any{map[string]any{}, map[string]any{}}}, "netbox_available_write allocate on ip in parent 2, 2 objects"},
 	}
 	for _, versions := range [][]string{nil, {"2025-11-25"}} {
 		for _, accept := range []bool{false, true} {
@@ -175,7 +175,7 @@ func TestDestructiveWriteConfirmed(t *testing.T) {
 						asked = append(asked, r.Params.Message)
 						return &mcp.ElicitResult{Action: map[bool]string{true: "accept", false: "decline"}[accept]}, nil
 					}})
-				call(t, cs, "netbox_site", map[string]any{"action": "create", "reason": "r", "body": map[string]any{"name": "a"}})
+				call(t, cs, "netbox_site_write", map[string]any{"action": "create", "reason": "r", "body": map[string]any{"name": "a"}})
 				if len(asked) != 0 || f.writes() != 1 {
 					t.Fatalf("%v: a single create was asked about (%v) or not sent", versions, asked)
 				}
@@ -197,7 +197,7 @@ func TestDestructiveWriteConfirmed(t *testing.T) {
 // A client without elicitation keeps the old behaviour: the delete is sent.
 func TestDeleteWithoutElicitation(t *testing.T) {
 	cs, f := featureSession(t, "4.7.6", nil, nil)
-	if _, isErr, text := call(t, cs, "netbox_site", map[string]any{"action": "delete", "id": 5, "reason": "gone"}); isErr || f.writes() != 1 {
+	if _, isErr, text := call(t, cs, "netbox_site_write", map[string]any{"action": "delete", "id": 5, "reason": "gone"}); isErr || f.writes() != 1 {
 		t.Fatalf("delete: %v %s %d writes", isErr, text, f.writes())
 	}
 }
@@ -212,14 +212,14 @@ func TestApprovalBound(t *testing.T) {
 	ctx := context.Background()
 	args := map[string]any{"action": "delete", "id": 5, "reason": "gone"}
 	first := func() string {
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "netbox_site", Arguments: args})
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "netbox_site_write", Arguments: args})
 		if err != nil || !res.NeedsInput() || res.RequestState == "" {
 			t.Fatalf("first call: %v, %+v", err, res)
 		}
 		return res.RequestState
 	}
 	retry := func(args map[string]any, state, answer string) bool {
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "netbox_site", Arguments: args,
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "netbox_site_write", Arguments: args,
 			InputResponses: mcp.InputResponseMap{confirmID: &mcp.ElicitResult{Action: answer}}, RequestState: state})
 		if err != nil {
 			t.Fatal(err)

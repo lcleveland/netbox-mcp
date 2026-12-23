@@ -36,8 +36,20 @@ func (d Deps) allowedMethods() []string {
 	return m
 }
 
+// registerGeneric registers netbox_api for GET and, when any write verb is
+// enabled, netbox_api_write for the others.
 func registerGeneric(s *mcp.Server, d Deps) error {
-	methods := d.allowedMethods()
+	all := d.allowedMethods()
+	if err := addGeneric(s, d, "netbox_api", all[:1]); err != nil {
+		return err
+	}
+	if len(all) == 1 {
+		return nil
+	}
+	return addGeneric(s, d, "netbox_api_write", all[1:])
+}
+
+func addGeneric(s *mcp.Server, d Deps, name string, methods []string) error {
 	schema, err := jsonschema.For[APIInput](nil)
 	if err != nil {
 		return err
@@ -47,24 +59,35 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 		schema.Properties["method"].Enum[i] = m
 	}
 	schema.Required = []string{"method", "path"}
+	writes := methods[0] != http.MethodGet
 
+	title := "NetBox REST API (generic)"
 	desc := "Call any NetBox REST endpoint under /api/ for objects without a dedicated tool " +
 		"(device types, platforms, circuits, clusters, plugins under /api/plugins/, ...). Prefer the netbox_* tools when one fits. " +
-		"Writes under /api/users/ and any call to /api/users/tokens/provision/ are refused. " +
-		"Allowed methods: " + strings.Join(methods, ", ") + ". List responses are capped; pass brief or fields and a limit."
-	if len(methods) > 1 {
-		desc += fmt.Sprintf(" Writes require reason (stored as the changelog message); bulk arrays are limited to %d objects.", d.Config.MaxBulk)
+		"Allowed methods: " + strings.Join(methods, ", ") + "."
+	if writes {
+		delete(schema.Properties, "query")
+		title = "NetBox REST API writes (generic)"
+		desc += fmt.Sprintf(" Writes under /api/users/ are refused. Writes require reason (stored as the changelog message); bulk arrays are limited to %d objects. Read with netbox_api.", d.Config.MaxBulk)
 	} else {
-		desc += " Writes are disabled by the operator."
+		for _, p := range []string{"body", "reason", "if_match"} {
+			delete(schema.Properties, p)
+		}
+		desc += " Calls to /api/users/tokens/provision/ are refused. List responses are capped; pass brief or fields and a limit."
+		if len(d.allowedMethods()) > 1 {
+			desc += " Writes go through netbox_api_write."
+		} else {
+			desc += " Writes are disabled by the operator."
+		}
 	}
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "netbox_api",
-		Title:       "NetBox REST API (generic)",
+		Name:        name,
+		Title:       title,
 		Description: desc,
 		InputSchema: schema,
 		Annotations: &mcp.ToolAnnotations{
-			ReadOnlyHint:    len(methods) == 1,
+			ReadOnlyHint:    !writes,
 			DestructiveHint: new(slices.Contains(methods, http.MethodDelete)),
 			OpenWorldHint:   new(true),
 		},
@@ -79,10 +102,10 @@ func registerGeneric(s *mcp.Server, d Deps) error {
 		}
 		// NetBox account and credential admin stays out of the generic tool (#21).
 		if lp := strings.ToLower(path); strings.HasPrefix(lp, "/api/users/") && (method != http.MethodGet || strings.HasPrefix(lp, "/api/users/tokens/provision/")) {
-			return nil, nil, errors.New("netbox_api refuses writes under /api/users/ and any call to /api/users/tokens/provision/")
+			return nil, nil, errors.New(name + " refuses writes under /api/users/ and any call to /api/users/tokens/provision/")
 		}
 		if method != http.MethodGet {
-			w := write{tool: "netbox_api", action: strings.ToLower(method), method: method, path: path, body: in.Body, reason: in.Reason}
+			w := write{tool: name, action: strings.ToLower(method), method: method, path: path, body: in.Body, reason: in.Reason}
 			if in.IfMatch != "" {
 				w.hdr = http.Header{"If-Match": {in.IfMatch}}
 			}

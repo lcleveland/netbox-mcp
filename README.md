@@ -8,8 +8,8 @@ The server is read-only by default. Writes are enabled per verb, and every write
 
 | Group | Tools |
 |---|---|
-| core (always on) | `netbox_status` (connectivity/token/version probe), `netbox_api` (any `/api/` path, verb-gated) |
-| ipam | `netbox_prefix`, `netbox_ip_address`, `netbox_ip_range`, `netbox_vlan`, `netbox_vlan_group`, `netbox_vrf`, `netbox_service`, `netbox_service_template`, `netbox_available` (free/allocate IPs, prefixes, VLANs, and MACs on 4.8+) |
+| core (always on) | `netbox_status` (connectivity/token/version probe), `netbox_api` (GET any `/api/` path), `netbox_api_write` (POST/PATCH/PUT/DELETE, verb-gated) |
+| ipam | `netbox_prefix`, `netbox_ip_address`, `netbox_ip_range`, `netbox_vlan`, `netbox_vlan_group`, `netbox_vrf`, `netbox_service`, `netbox_service_template`, `netbox_available` (free IPs, prefixes, VLANs, and MACs on 4.8+), `netbox_available_write` (allocate them) |
 | dcim | `netbox_site`, `netbox_location`, `netbox_rack`, `netbox_rack_group`, `netbox_device`, `netbox_interface`, `netbox_cable`, `netbox_manufacturer`, `netbox_device_type`, `netbox_device_role`, `netbox_platform`, `netbox_module`, `netbox_inventory_item`, `netbox_mac_address`, `netbox_mac_block` (4.8+), `netbox_module_bay_type`, `netbox_cooling_source`, `netbox_cooling_feed`, `netbox_cooling_intake`, `netbox_cooling_outflow`, `netbox_virtual_chassis`, `netbox_trace` (cable trace from an interface; paths through front/rear ports) |
 | circuits | `netbox_provider`, `netbox_provider_account`, `netbox_circuit_type`, `netbox_circuit`, `netbox_circuit_termination` |
 | tenancy | `netbox_tenant`, `netbox_contact`, `netbox_contact_assignment` |
@@ -17,7 +17,9 @@ The server is read-only by default. Writes are enabled per verb, and every write
 | extras | `netbox_journal_entry`, `netbox_tag`, `netbox_object_change` (changelog, read-only), `netbox_custom_field` (definitions, read-only), `netbox_job` (background jobs, read-only) |
 | vpn | `netbox_l2vpn`, `netbox_l2vpn_termination`, `netbox_tunnel`, `netbox_tunnel_termination` |
 
-Resource tools take `action: list|get|create|update|delete`:
+Every tool that can write is named `*_write`; every other tool is read-only. Each resource tool `netbox_<object>` takes `action: list|get`, and its `netbox_<object>_write` twin, registered when a write verb is enabled, takes `action: create|update|delete` (the enabled ones). `netbox_object_change`, `netbox_custom_field` and `netbox_job` have no `_write` tool. In Claude Code, allow `mcp__netbox__*` and ask on `mcp__netbox__*_write`; the NixOS module installs exactly that (see below).
+
+Resource actions:
 - `list` returns brief objects unless you pass `fields`. It caps results at 200 items and 60 KiB, and adds a `_truncation` note when it has to cut.
 - `get` returns the full object plus its `_etag`. Device and VM `get` leave out `config_context` (NetBox 4.7 always sends it, and it can be large); site and provider `get` ask for `asns`, which 4.8 no longer sends by default.
 - `include` (NetBox 4.8+) adds optional fields, mostly related objects, with dotted paths for nested ones: `{"action": "get", "id": 7, "include": "interfaces.ip_addresses", "omit": "interfaces.device"}`. `omit` leaves fields out.
@@ -47,9 +49,9 @@ Resource tools take `action: list|get|create|update|delete`:
 
 There is no flag that takes the token directly.
 
-**Write safety.** These rules cover the resource tools, `netbox_available` and `netbox_api` alike:
+**Write safety.** These rules cover every `*_write` tool:
 - A disabled verb is removed from the tool schemas and also rejected by the handler.
-- `netbox_api` refuses writes under `/api/users/` (users, groups, permissions, tokens) and every call to `/api/users/tokens/provision/`.
+- `netbox_api_write` refuses writes under `/api/users/` (users, groups, permissions, tokens) and every call to `/api/users/tokens/provision/`.
 - Every write requires `reason`, which is sent as `changelog_message`.
 - Bulk arrays are all-or-nothing and capped at `--max-bulk`.
 - Updates accept `if_match`, which is sent as `If-Match`.
@@ -84,7 +86,8 @@ There is no flag that takes the token directly.
 The module:
 - passes secrets through systemd `LoadCredential`, so they never reach the Nix store, argv or the environment;
 - runs the service as a hardened DynamicUser;
-- refuses a non-loopback listener without `bearerTokenFile`.
+- refuses a non-loopback listener without `bearerTokenFile`;
+- installs `/etc/claude-code/managed-settings.d/netbox-mcp.json`, which allows `mcp__netbox__*` and asks before `mcp__netbox__*_write`. Set `claudeCode.serverName` if you added the server to Claude Code under another name, or `claudeCode.permissions = false` to skip it.
 
 To install only the CLI for stdio use on a workstation, set `services.netbox-mcp.installCli = true;` and leave `enable` off.
 

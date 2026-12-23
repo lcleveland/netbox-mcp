@@ -22,11 +22,13 @@ func Register(s *mcp.Server, d Deps) int {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	registerStatus(s, d)
+	// Count the *_write twins too: each is registered when a verb it serves is on.
+	writes := d.Config.AllowCreate || d.Config.AllowUpdate || d.Config.AllowDelete
 	must("netbox_api", registerGeneric(s, d))
-	n := 2
+	n := 2 + btoi(writes)
 	if d.Config.Enabled("ipam") {
 		must("netbox_available", registerAvailable(s, d))
-		n++
+		n += 1 + btoi(d.Config.AllowCreate)
 	}
 	if d.Config.Enabled("dcim") {
 		must("netbox_trace", registerTrace(s, d))
@@ -37,7 +39,7 @@ func Register(s *mcp.Server, d Deps) int {
 			continue
 		}
 		must(r.Name, registerResource(s, d, r))
-		n++
+		n += 1 + btoi(writes && !r.ReadOnly)
 	}
 	return n
 }
@@ -48,4 +50,11 @@ func must(name string, err error) {
 	if err != nil {
 		panic(name + ": " + err.Error())
 	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

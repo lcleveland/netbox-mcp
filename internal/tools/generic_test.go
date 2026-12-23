@@ -45,13 +45,16 @@ func TestGeneric(t *testing.T) {
 	}
 
 	cs = session(t, &config.Config{AllowDelete: true}, h)
-	if e := methodEnum(t, cs); !slices.Equal(e, []string{"GET", "DELETE"}) {
+	if e := methodEnum(t, cs); !slices.Equal(e, []string{"GET"}) {
+		t.Errorf("read methods %v", e)
+	}
+	if e := schemaEnum(t, cs, "netbox_api_write", "method"); !slices.Equal(e, []string{"DELETE"}) {
 		t.Errorf("delete methods %v", e)
 	}
-	if _, isErr, text := call(t, cs, "netbox_api", map[string]any{"method": "DELETE", "path": "/api/dcim/platforms/3/"}); !isErr || !strings.Contains(text, "reason") {
+	if _, isErr, text := call(t, cs, "netbox_api_write", map[string]any{"method": "DELETE", "path": "/api/dcim/platforms/3/"}); !isErr || !strings.Contains(text, "reason") {
 		t.Errorf("delete without reason: %v %s", isErr, text)
 	}
-	if _, isErr, text := call(t, cs, "netbox_api", map[string]any{"method": "DELETE", "path": "/api/dcim/platforms/3/", "reason": "gone"}); isErr {
+	if _, isErr, text := call(t, cs, "netbox_api_write", map[string]any{"method": "DELETE", "path": "/api/dcim/platforms/3/", "reason": "gone"}); isErr {
 		t.Errorf("delete: %s", text)
 	}
 }
@@ -67,7 +70,12 @@ func TestGenericUsersBlocked(t *testing.T) {
 		{"post", "/api/users/permissions"}, {"PUT", "/api/USERS/Users/3"}, {"GET", "/api/users/tokens/provision/"},
 		{"POST", "/api/Users/Tokens/Provision"},
 	} {
-		if _, isErr, _ := call(t, cs, "netbox_api", map[string]any{"method": c[0], "path": c[1], "reason": "r", "body": map[string]any{}}); !isErr {
+		args := map[string]any{"method": c[0], "path": c[1], "reason": "r", "body": map[string]any{}}
+		tool := "netbox_api_write"
+		if c[0] == "GET" {
+			tool, args = "netbox_api", map[string]any{"method": c[0], "path": c[1]}
+		}
+		if _, isErr, _ := call(t, cs, tool, args); !isErr {
 			t.Errorf("%s %s allowed", c[0], c[1])
 		}
 	}
@@ -94,19 +102,19 @@ func TestAvailable(t *testing.T) {
 	if len(out["results"].([]any)) != 2 || got[0] != "GET /api/ipam/prefixes/4/available-prefixes/" {
 		t.Errorf("list: %v %v", out, got)
 	}
-	if _, isErr, _ := call(t, cs, "netbox_available", map[string]any{"action": "allocate", "kind": "vlan", "parent_id": 4}); !isErr {
+	if _, isErr, _ := call(t, cs, "netbox_available_write", map[string]any{"action": "allocate", "kind": "vlan", "parent_id": 4}); !isErr {
 		t.Error("allocate without reason allowed")
 	}
-	out, isErr, _ := call(t, cs, "netbox_available", map[string]any{"action": "allocate", "kind": "vlan", "parent_id": 4, "reason": "r", "body": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}})
+	out, isErr, _ := call(t, cs, "netbox_available_write", map[string]any{"action": "allocate", "kind": "vlan", "parent_id": 4, "reason": "r", "body": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"}}})
 	if isErr || got[1] != "POST /api/ipam/vlan-groups/4/available-vlans/" || out["results"] == nil {
 		t.Errorf("allocate: %v %v", out, got)
 	}
-	if _, isErr, text := call(t, cs, "netbox_available", map[string]any{"action": "allocate", "kind": "ip", "parent_id": 5, "reason": "r"}); !isErr || !strings.Contains(text, "free space") {
+	if _, isErr, text := call(t, cs, "netbox_available_write", map[string]any{"action": "allocate", "kind": "ip", "parent_id": 5, "reason": "r"}); !isErr || !strings.Contains(text, "free space") {
 		t.Errorf("409: %s", text)
 	}
 
 	cs = session(t, nil, nil)
-	if e := schemaEnum(t, cs, "netbox_available", "action"); !slices.Equal(e, []string{"list"}) {
+	if e := schemaEnum(t, cs, "netbox_available", "action"); !slices.Equal(e, []string{"list"}) || toolNames(t, cs)["netbox_available_write"] != nil {
 		t.Errorf("allocate should be absent with create off: %v", e)
 	}
 }

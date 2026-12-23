@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/lcleveland/netbox-mcp/internal/config"
 )
 
@@ -118,13 +120,13 @@ func TestVerbGating(t *testing.T) {
 	}
 
 	cs = session(t, &config.Config{AllowUpdate: true}, h)
-	if e := enumOf(t, cs, "netbox_prefix"); !slices.Equal(e, []string{"list", "get", "update"}) {
+	if e := enumOf(t, cs, "netbox_prefix_write"); !slices.Equal(e, []string{"update"}) {
 		t.Errorf("update-only enum %v", e)
 	}
 	if e := enumOf(t, cs, "netbox_object_change"); !slices.Equal(e, []string{"list", "get"}) {
 		t.Errorf("read-only resource enum %v", e)
 	}
-	if !strings.Contains(toolNames(t, cs)["netbox_prefix"].Description, "create/delete through this tool is disabled") {
+	if !strings.Contains(toolNames(t, cs)["netbox_prefix_write"].Description, "create/delete is disabled") {
 		t.Error("description should name disabled verbs")
 	}
 }
@@ -182,18 +184,18 @@ func TestWrites(t *testing.T) {
 	})
 
 	// Missing reason never reaches NetBox.
-	if _, isErr, text := call(t, cs, "netbox_vlan", map[string]any{"action": "create", "body": map[string]any{"vid": 10}}); !isErr || !strings.Contains(text, "reason") {
+	if _, isErr, text := call(t, cs, "netbox_vlan_write", map[string]any{"action": "create", "body": map[string]any{"vid": 10}}); !isErr || !strings.Contains(text, "reason") {
 		t.Fatalf("missing reason: %v %s", isErr, text)
 	}
 	// Bulk cap.
-	if _, isErr, _ := call(t, cs, "netbox_vlan", map[string]any{"action": "create", "reason": "r", "body": []any{map[string]any{}, map[string]any{}, map[string]any{}}}); !isErr {
+	if _, isErr, _ := call(t, cs, "netbox_vlan_write", map[string]any{"action": "create", "reason": "r", "body": []any{map[string]any{}, map[string]any{}, map[string]any{}}}); !isErr {
 		t.Fatal("bulk over cap allowed")
 	}
 	if len(reqs) != 0 {
 		t.Fatalf("rejected writes reached NetBox: %v", reqs)
 	}
 
-	out, isErr, text := call(t, cs, "netbox_vlan", map[string]any{"action": "create", "reason": "new vlan", "body": map[string]any{"vid": 10, "name": "v10"}})
+	out, isErr, text := call(t, cs, "netbox_vlan_write", map[string]any{"action": "create", "reason": "new vlan", "body": map[string]any{"vid": 10, "name": "v10"}})
 	if isErr || out["request_id"] != "rid-1" || out["result"].(map[string]any)["url"] != nil {
 		t.Fatalf("create: %v %s", out, text)
 	}
@@ -201,23 +203,23 @@ func TestWrites(t *testing.T) {
 		t.Errorf("create req %+v", reqs[0])
 	}
 
-	call(t, cs, "netbox_vlan", map[string]any{"action": "update", "id": 9, "reason": "rename", "if_match": `W/"x"`, "body": map[string]any{"name": "v"}})
+	call(t, cs, "netbox_vlan_write", map[string]any{"action": "update", "id": 9, "reason": "rename", "if_match": `W/"x"`, "body": map[string]any{"name": "v"}})
 	if r := reqs[1]; r.method != "PATCH" || r.path != "/api/ipam/vlans/9/" || r.ifMatch != `W/"x"` {
 		t.Errorf("update req %+v", r)
 	}
-	_, isErr, text = call(t, cs, "netbox_vlan", map[string]any{"action": "update", "id": 9, "reason": "r", "if_match": "stale", "body": map[string]any{}})
+	_, isErr, text = call(t, cs, "netbox_vlan_write", map[string]any{"action": "update", "id": 9, "reason": "r", "if_match": "stale", "body": map[string]any{}})
 	if !isErr || !strings.Contains(text, "Re-read") {
 		t.Errorf("412: %v %s", isErr, text)
 	}
 
-	call(t, cs, "netbox_vlan", map[string]any{"action": "delete", "reason": "cleanup", "body": []any{1, 2}})
+	call(t, cs, "netbox_vlan_write", map[string]any{"action": "delete", "reason": "cleanup", "body": []any{1, 2}})
 	if r := reqs[3]; r.method != "DELETE" || r.path != "/api/ipam/vlans/" || len(r.body.([]any)) != 2 ||
 		r.body.([]any)[1].(map[string]any)["changelog_message"] != "cleanup" {
 		t.Errorf("bulk delete req %+v", r)
 	}
 
 	// Bare tag names become {"name": ...}; ids pass through.
-	call(t, cs, "netbox_vlan", map[string]any{"action": "update", "id": 9, "reason": "tag", "body": map[string]any{"add_tags": []any{"meraki-autovpn", 1}}})
+	call(t, cs, "netbox_vlan_write", map[string]any{"action": "update", "id": 9, "reason": "tag", "body": map[string]any{"add_tags": []any{"meraki-autovpn", 1}}})
 	if got, _ := json.Marshal(reqs[4].body.(map[string]any)["add_tags"]); string(got) != `[{"name":"meraki-autovpn"},1]` {
 		t.Errorf("add_tags sent %s", got)
 	}
@@ -251,5 +253,40 @@ func TestCapObject(t *testing.T) {
 	capObject(small)
 	if small["_truncation"] != nil {
 		t.Errorf("small object trimmed: %v", small)
+	}
+}
+
+// With every write enabled, each tool that can write is named *_write and
+// every other tool is read-only, so a client can allow mcp__netbox__* and
+// ask on mcp__netbox__*_write.
+func TestWriteToolNaming(t *testing.T) {
+	cfg := &config.Config{AllowCreate: true, AllowUpdate: true, AllowDelete: true}
+	cs := session(t, cfg, nil)
+	tools := toolNames(t, cs)
+	if n := Register(mcp.NewServer(&mcp.Implementation{Name: "count"}, nil), Deps{Config: cfg}); n != len(tools) {
+		t.Errorf("Register reports %d tools, %d listed", n, len(tools))
+	}
+	writers := 0
+	for name, tl := range tools {
+		write := strings.HasSuffix(name, "_write")
+		if tl.Annotations == nil || tl.Annotations.ReadOnlyHint == write {
+			t.Errorf("%s: ReadOnlyHint must be %v", name, !write)
+		}
+		enum := schemaEnum(t, cs, name, "action")
+		if enum == nil {
+			enum = schemaEnum(t, cs, name, "method")
+		}
+		for _, a := range enum {
+			isWrite := Action(a).write() || a == "allocate" || (a != "GET" && strings.ToUpper(a) == a)
+			if isWrite != write {
+				t.Errorf("%s offers %s", name, a)
+			}
+		}
+		if write {
+			writers++
+		}
+	}
+	if writers == 0 {
+		t.Error("no _write tools registered")
 	}
 }

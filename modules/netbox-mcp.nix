@@ -190,6 +190,19 @@ in
       default = { };
       description = "Extra environment variables. Never put a secret here.";
     };
+
+    claudeCode = {
+      permissions = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Install a Claude Code managed-settings drop-in that allows this server's read tools without a prompt and asks before every *_write tool. Rules use claudeCode.serverName, the name the server was added to Claude Code under. Applies when enable or installCli is set.";
+      };
+      serverName = mkOption {
+        type = types.str;
+        default = "netbox";
+        description = "The name this server was added to Claude Code under (`claude mcp add <name> ...`); permission rules match mcp__<name>__*.";
+      };
+    };
   };
 
   config = lib.mkMerge [
@@ -300,6 +313,16 @@ in
       };
 
       networking.firewall.allowedTCPPorts = mkIf cfg.openFirewall [ cfg.port ];
+    })
+
+    # installCli alone is the workstation stdio case, which Claude Code spawns too.
+    (mkIf ((cfg.enable || cfg.installCli) && cfg.claudeCode.permissions) {
+      environment.etc."claude-code/managed-settings.d/netbox-mcp.json".text = builtins.toJSON {
+        permissions = {
+          allow = [ "mcp__${cfg.claudeCode.serverName}__*" ];
+          ask = [ "mcp__${cfg.claudeCode.serverName}__*_write" ];
+        };
+      };
     })
   ];
 }

@@ -75,12 +75,33 @@ func (d Deps) allowedActions(readOnly bool) []Action {
 	return acts
 }
 
-// registerResource enforces the verb flags three times: the action enum omits
-// disabled actions, the description never mentions them, and the handler
-// refuses them. Only the last is load-bearing; the first two stop the model
-// trying.
+// registerResource registers the read actions as r.Name and the enabled
+// write actions, if any, as r.Name+"_write", so a client can allow the one
+// and ask before the other. It enforces the verb flags three times: the
+// action enum omits disabled actions, the description never mentions them,
+// and the handler refuses them. Only the last is load-bearing; the first two
+// stop the model trying.
 func registerResource(s *mcp.Server, d Deps, r Resource) error {
-	actions := d.allowedActions(r.ReadOnly)
+	all := d.allowedActions(r.ReadOnly)
+	reads := slices.DeleteFunc(slices.Clone(all), Action.write)
+	writes := slices.DeleteFunc(slices.Clone(all), func(a Action) bool { return !a.write() })
+	if err := addResourceTool(s, d, r, r.Name, reads, len(writes) > 0); err != nil {
+		return err
+	}
+	if len(writes) == 0 {
+		return nil
+	}
+	return addResourceTool(s, d, r, r.Name+"_write", writes, false)
+}
+
+// Params that only reads, or only writes, take; each is dropped from the
+// other tool's schema.
+var (
+	readParams  = []string{"query", "fields", "limit", "offset", "include", "omit"}
+	writeParams = []string{"body", "reason", "if_match", "background"}
+)
+
+func addResourceTool(s *mcp.Server, d Deps, r Resource, name string, actions []Action, hasWriteTool bool) error {
 	schema, err := jsonschema.For[Input](nil)
 	if err != nil {
 		return err
@@ -91,11 +112,27 @@ func registerResource(s *mcp.Server, d Deps, r Resource) error {
 	}
 	schema.Required = []string{"action"}
 	writes := slices.ContainsFunc(actions, Action.write)
+	drop := writeParams
+	if writes {
+		drop = readParams
+	}
+	for _, p := range drop {
+		delete(schema.Properties, p)
+	}
+	desc := r.Description + actionHelp(actions, d.Config.MaxBulk, r.ReadOnly)
+	switch {
+	case writes:
+		desc = r.Title + " writes; read them with " + r.Name + ". " + desc
+	case hasWriteTool:
+		desc += " Writes go through " + r.Name + "_write."
+	}
 
+	tr := r
+	tr.Name = name
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        r.Name,
+		Name:        name,
 		Title:       r.Title,
-		Description: r.Description + actionHelp(actions, d.Config.MaxBulk, r.ReadOnly),
+		Description: desc,
 		InputSchema: schema,
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:    !writes,
@@ -104,9 +141,9 @@ func registerResource(s *mcp.Server, d Deps, r Resource) error {
 		},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, any, error) {
 		if !slices.Contains(actions, in.Action) {
-			return nil, nil, fmt.Errorf("action %q is not available on %s (enabled: %s)", in.Action, r.Name, joinActions(actions))
+			return nil, nil, fmt.Errorf("action %q is not available on %s (enabled: %s)", in.Action, name, joinActions(actions))
 		}
-		return d.resourceCall(ctx, req, r, in)
+		return d.resourceCall(ctx, req, tr, in)
 	})
 	return nil
 }
@@ -251,18 +288,18 @@ func (d Deps) resourceCall(ctx context.Context, req *mcp.CallToolRequest, r Reso
 
 func actionHelp(actions []Action, maxBulk int, readOnly bool) string {
 	var b strings.Builder
-	b.WriteString("\n\nActions: " + joinActions(actions) + ". ")
-	b.WriteString("list returns brief objects by default (pass fields for specific ones) with count and next_offset; get returns the full object plus _etag.")
-	if slices.ContainsFunc(actions, Action.write) {
-		fmt.Fprintf(&b, " Writes require reason (stored as the changelog message). body may be an array of up to %d objects for an all-or-nothing bulk write.", maxBulk)
-		b.WriteString(" Writing tags replaces the whole set; use add_tags/remove_tags to change it incrementally. Tags are given by id or name. custom_fields on update are merged into existing values; look up definitions with netbox_custom_field. Selection custom fields read back as {value, label} but are written as the raw value.")
-		if slices.Contains(actions, Update) {
-			b.WriteString(" Pass if_match (the _etag from get) to avoid overwriting a concurrent edit.")
+	b.WriteString("\n\nActions: " + joinActions(actions) + ".")
+	if !slices.ContainsFunc(actions, Action.write) {
+		b.WriteString(" list returns brief objects by default (pass fields for specific ones) with count and next_offset; get returns the full object plus _etag.")
+		if readOnly {
+			b.WriteString(" This object type is read-only.")
 		}
-	}
-	if readOnly {
-		b.WriteString(" This object type is read-only.")
 		return b.String()
+	}
+	fmt.Fprintf(&b, " Writes require reason (stored as the changelog message). body may be an array of up to %d objects for an all-or-nothing bulk write.", maxBulk)
+	b.WriteString(" Writing tags replaces the whole set; use add_tags/remove_tags to change it incrementally. Tags are given by id or name. custom_fields on update are merged into existing values; look up definitions with netbox_custom_field. Selection custom fields read back as {value, label} but are written as the raw value.")
+	if slices.Contains(actions, Update) {
+		b.WriteString(" Pass if_match (the _etag from get) to avoid overwriting a concurrent edit.")
 	}
 	var off []string
 	for _, a := range []Action{Create, Update, Delete} {
@@ -271,7 +308,7 @@ func actionHelp(actions []Action, maxBulk int, readOnly bool) string {
 		}
 	}
 	if len(off) > 0 {
-		b.WriteString(" " + strings.Join(off, "/") + " through this tool is disabled by the operator.")
+		b.WriteString(" " + strings.Join(off, "/") + " is disabled by the operator.")
 	}
 	return b.String()
 }

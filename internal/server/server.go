@@ -38,7 +38,7 @@ func instructions(cfg *config.Config) string {
 	if len(on) == 0 {
 		return s + "This server is read-only: writes are disabled by the operator. Do not suggest workarounds; ask the user to change the server configuration if a write is needed."
 	}
-	s += "Enabled writes: " + strings.Join(on, ", ") + ". Every write needs a reason, which NetBox records in its changelog. NetBox has no undo: confirm with the user before bulk changes or deletes."
+	s += "Enabled writes: " + strings.Join(on, ", ") + ". Writes go through the tools named *_write (netbox_<object>_write, netbox_available_write, netbox_api_write); the other tools only read. Every write needs a reason, which NetBox records in its changelog. NetBox has no undo: confirm with the user before bulk changes or deletes."
 	if len(off) > 0 {
 		s += " Disabled by the operator: " + strings.Join(off, ", ") + "."
 	}

@@ -78,7 +78,7 @@ var Resources = []Resource{
 		Description: "Virtual chassis (switch stacks); member devices carry virtual_chassis and vc_position. Filters: name, domain, q, site_id, master_id, tenant, tag."},
 	{Name: "netbox_mac_block", Group: "dcim", Path: "/api/dcim/mac-blocks/", Title: "MAC blocks", Since: 8,
 		Description: "Blocks of MAC addresses (NetBox 4.8+), like prefixes for MACs. Filters: name, q, prefix, prefix_length, contains (a MAC), enforce_unique, tag. " +
-			"For free addresses in a block, or to allocate one, use netbox_available with kind mac."},
+			"For free addresses in a block use netbox_available with kind mac; to allocate one, netbox_available_write."},
 	{Name: "netbox_cooling_source", Group: "dcim", Path: "/api/dcim/cooling-sources/", Title: "Cooling sources",
 		Description: "Facility cooling plant (chillers, cooling towers, dry coolers, facility water) at a site or location. Filters: name, q, site, site_id, location, location_id, region, site_group, type, status, fluid_type, tag."},
 	{Name: "netbox_cooling_feed", Group: "dcim", Path: "/api/dcim/cooling-feeds/", Title: "Cooling feeds",

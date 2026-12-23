@@ -81,16 +81,19 @@ pkgs.testers.runNixOSTest {
 
     with subtest("delete is off by default"):
         tools = {t["name"]: t for t in rpc("tools/list")["tools"]}
-        enum = tools["netbox_prefix"]["inputSchema"]["properties"]["action"]["enum"]
-        assert "create" in enum and "delete" not in enum and "update" not in enum, enum
-        tool("netbox_api", {"method": "DELETE", "path": "/api/dcim/sites/1/", "reason": "x"}, want_error=True)
+        assert tools["netbox_prefix"]["inputSchema"]["properties"]["action"]["enum"] == ["list", "get"]
+        assert tools["netbox_prefix"]["annotations"]["readOnlyHint"]
+        enum = tools["netbox_prefix_write"]["inputSchema"]["properties"]["action"]["enum"]
+        assert enum == ["create"], enum
+        assert "netbox_object_change_write" not in tools
+        tool("netbox_api_write", {"method": "DELETE", "path": "/api/dcim/sites/1/", "reason": "x"}, want_error=True)
 
     with subtest("create with reason lands in the changelog"):
-        out = tool("netbox_site", {"action": "create", "reason": "vm test site", "body": {"name": "VM Test", "slug": "vm-test"}})
+        out = tool("netbox_site_write", {"action": "create", "reason": "vm test site", "body": {"name": "VM Test", "slug": "vm-test"}})
         rid = out["request_id"]
         ch = tool("netbox_api", {"method": "GET", "path": "/api/core/object-changes/", "query": {"request_id": rid}})
         assert ch["count"] == 1 and ch["results"][0]["message"] == "vm test site", ch
-        tool("netbox_site", {"action": "create", "body": {"name": "No Reason", "slug": "no-reason"}}, want_error=True)
+        tool("netbox_site_write", {"action": "create", "body": {"name": "No Reason", "slug": "no-reason"}}, want_error=True)
 
     with subtest("get sends its default query"):
         site_id = tool("netbox_site", {"action": "list", "query": {"slug": "vm-test"}})["results"][0]["id"]
@@ -108,7 +111,7 @@ pkgs.testers.runNixOSTest {
             assert "needs NetBox 4.8" in tool(t, args, want_error=True), t
 
     with subtest("background bulk create runs as a job"):
-        out = tool("netbox_site", {"action": "create", "reason": "vm bg", "background": True,
+        out = tool("netbox_site_write", {"action": "create", "reason": "vm bg", "background": True,
                                    "body": [{"name": "BG One", "slug": "bg-one"}, {"name": "BG Two", "slug": "bg-two"}]})
         assert out["status"] == 202, out
         job = out["result"]["job"]["id"]
@@ -123,12 +126,16 @@ pkgs.testers.runNixOSTest {
         assert tool("netbox_site", {"action": "list", "query": {"slug": ["bg-one", "bg-two"]}})["count"] == 2
 
     with subtest("list and allocate"):
-        p = tool("netbox_prefix", {"action": "create", "reason": "vm test", "body": {"prefix": "10.9.0.0/29"}})
+        p = tool("netbox_prefix_write", {"action": "create", "reason": "vm test", "body": {"prefix": "10.9.0.0/29"}})
         pid = p["result"]["id"]
         lst = tool("netbox_prefix", {"action": "list", "query": {"prefix": "10.9.0.0/29"}})
         assert lst["count"] == 1, lst
-        ip = tool("netbox_available", {"action": "allocate", "kind": "ip", "parent_id": pid, "reason": "vm test"})
+        ip = tool("netbox_available_write", {"action": "allocate", "kind": "ip", "parent_id": pid, "reason": "vm test"})
         assert ip["result"]["address"] == "10.9.0.1/29", ip
+
+    with subtest("Claude Code permissions drop-in"):
+        perms = json.loads(machine.succeed("cat /etc/claude-code/managed-settings.d/netbox-mcp.json"))["permissions"]
+        assert perms == {"allow": ["mcp__netbox__*"], "ask": ["mcp__netbox__*_write"]}, perms
 
     with subtest("token stays out of argv and environ"):
         pid = machine.succeed("systemctl show -p MainPID --value netbox-mcp").strip()
