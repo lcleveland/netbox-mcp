@@ -135,7 +135,8 @@ pkgs.testers.runNixOSTest {
 
     with subtest("Claude Code permissions drop-in"):
         perms = json.loads(machine.succeed("cat /etc/claude-code/managed-settings.d/netbox-mcp.json"))["permissions"]
-        assert perms == {"allow": ["mcp__netbox__*"], "ask": ["mcp__netbox__*_write"]}, perms
+        assert list(perms) == ["allow"], perms
+        assert "mcp__netbox__netbox_site" in perms["allow"] and not any(a.endswith("_write") or "*" in a for a in perms["allow"]), perms
 
     with subtest("token stays out of argv and environ"):
         pid = machine.succeed("systemctl show -p MainPID --value netbox-mcp").strip()

@@ -17,7 +17,7 @@ The server is read-only by default. Writes are enabled per verb, and every write
 | extras | `netbox_journal_entry`, `netbox_tag`, `netbox_object_change` (changelog, read-only), `netbox_custom_field` (definitions, read-only), `netbox_job` (background jobs, read-only) |
 | vpn | `netbox_l2vpn`, `netbox_l2vpn_termination`, `netbox_tunnel`, `netbox_tunnel_termination` |
 
-Every tool that can write is named `*_write`; every other tool is read-only. Each resource tool `netbox_<object>` takes `action: list|get`, and its `netbox_<object>_write` twin, registered when a write verb is enabled, takes `action: create|update|delete` (the enabled ones). `netbox_object_change`, `netbox_custom_field` and `netbox_job` have no `_write` tool. In Claude Code, allow `mcp__netbox__*` and ask on `mcp__netbox__*_write`; the NixOS module installs exactly that (see below).
+Every tool that can write is named `*_write`; every other tool is read-only. Each resource tool `netbox_<object>` takes `action: list|get`, and its `netbox_<object>_write` twin, registered when a write verb is enabled, takes `action: create|update|delete` (the enabled ones). `netbox_object_change`, `netbox_custom_field` and `netbox_job` have no `_write` tool. In Claude Code, allow the read tools by name and leave each `*_write` tool to prompt; the NixOS module installs exactly that (see below), from `internal/tools/claude_read_tools.json`, which a test keeps equal to the served read tools.
 
 Resource actions:
 - `list` returns brief objects unless you pass `fields`. It caps results at 200 items and 60 KiB, and adds a `_truncation` note when it has to cut.
@@ -87,7 +87,7 @@ The module:
 - passes secrets through systemd `LoadCredential`, so they never reach the Nix store, argv or the environment;
 - runs the service as a hardened DynamicUser;
 - refuses a non-loopback listener without `bearerTokenFile`;
-- installs `/etc/claude-code/managed-settings.d/netbox-mcp.json`, which allows `mcp__netbox__*` and asks before `mcp__netbox__*_write`. Set `claudeCode.serverName` if you added the server to Claude Code under another name, or `claudeCode.permissions = false` to skip it.
+- installs `/etc/claude-code/managed-settings.d/netbox-mcp.json`, which allows the read tools by name; each `*_write` tool gets Claude Code's normal prompt, where "don't ask again" allows it for good. Set `claudeCode.serverName` if you added the server to Claude Code under another name, or `claudeCode.permissions = false` to skip it.
 
 To install only the CLI for stdio use on a workstation, set `services.netbox-mcp.installCli = true;` and leave `enable` off.
 

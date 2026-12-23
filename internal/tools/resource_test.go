@@ -257,8 +257,8 @@ func TestCapObject(t *testing.T) {
 }
 
 // With every write enabled, each tool that can write is named *_write and
-// every other tool is read-only, so a client can allow mcp__netbox__* and
-// ask on mcp__netbox__*_write.
+// every other tool is read-only, so a client can allow the read tools by
+// name (claude_read_tools.json) and leave *_write ones to prompt.
 func TestWriteToolNaming(t *testing.T) {
 	cfg := &config.Config{AllowCreate: true, AllowUpdate: true, AllowDelete: true}
 	cs := session(t, cfg, nil)
@@ -267,8 +267,12 @@ func TestWriteToolNaming(t *testing.T) {
 		t.Errorf("Register reports %d tools, %d listed", n, len(tools))
 	}
 	writers := 0
+	var reads []string
 	for name, tl := range tools {
 		write := strings.HasSuffix(name, "_write")
+		if !write {
+			reads = append(reads, name)
+		}
 		if tl.Annotations == nil || tl.Annotations.ReadOnlyHint == write {
 			t.Errorf("%s: ReadOnlyHint must be %v", name, !write)
 		}
@@ -289,4 +293,5 @@ func TestWriteToolNaming(t *testing.T) {
 	if writers == 0 {
 		t.Error("no _write tools registered")
 	}
+	checkReadTools(t, reads)
 }

@@ -117,8 +117,7 @@ in
     assert
       on.environment.etc.${file}.text == builtins.toJSON {
         permissions = {
-          allow = [ "mcp__nb__*" ];
-          ask = [ "mcp__nb__*_write" ];
+          allow = map (t: "mcp__nb__${t}") (lib.importJSON ../internal/tools/claude_read_tools.json);
         };
       }
       || throw "claude-code drop-in: ${on.environment.etc.${file}.text}";
