@@ -28,7 +28,7 @@ var Resources = []Resource{
 
 	// dcim
 	{Name: "netbox_site", Group: "dcim", Path: "/api/dcim/sites/", Title: "Sites",
-		Description: "Sites (buildings/campuses). Filters: name, slug, q, region, group, status, tenant, tag. get includes asns (NetBox 4.8 drops them unless asked).",
+		Description: "Sites (buildings/campuses). Filters: name, slug, q, region, group, status, tenant, tag. get includes asns; on NetBox 4.8 a list returns none unless you pass include asns.",
 		GetQuery:    "include=asns"},
 	{Name: "netbox_location", Group: "dcim", Path: "/api/dcim/locations/", Title: "Locations",
 		Description: "Locations within a site (floors, rooms; nested). Filters: name, slug, q, site_id, parent_id, status, tenant, tag."},
@@ -90,7 +90,7 @@ var Resources = []Resource{
 
 	// circuits
 	{Name: "netbox_provider", Group: "circuits", Path: "/api/circuits/providers/", Title: "Circuit providers",
-		Description: "Circuit providers (ISPs, carriers). Filters: name, slug, q, asn, site_id, tag. get includes asns (NetBox 4.8 drops them unless asked).",
+		Description: "Circuit providers (ISPs, carriers). Filters: name, slug, q, asn, site_id, tag. get includes asns; on NetBox 4.8 a list returns none unless you pass include asns.",
 		GetQuery:    "include=asns"},
 	{Name: "netbox_provider_account", Group: "circuits", Path: "/api/circuits/provider-accounts/", Title: "Provider accounts",
 		Description: "Accounts held with a provider. Filters: name, account, q, provider, provider_id, tag. Creating one needs provider id and account."},
