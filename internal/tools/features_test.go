@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -252,5 +253,29 @@ func TestApprovalBound(t *testing.T) {
 	declined := first()
 	if !retry(args, declined, "decline") || !retry(args, declined, "accept") || f.writes() != 1 {
 		t.Errorf("a declined approval was usable afterwards, %d writes", f.writes())
+	}
+}
+
+// Ticking "batch" lets the same call on other objects through for
+// approvalTTL; any other argument still asks.
+func TestBatchApproval(t *testing.T) {
+	t.Cleanup(func() { batches.Lock(); batches.m = map[string]time.Time{}; batches.Unlock() })
+	asked := 0
+	cs, f := featureSession(t, "4.7.6", nil, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			asked++
+			return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"batch": true}}, nil
+		}})
+	for i, c := range []struct {
+		args  map[string]any
+		asked int
+	}{
+		{map[string]any{"action": "delete", "id": 5, "reason": "gone"}, 1},
+		{map[string]any{"action": "delete", "id": 6, "reason": "gone"}, 1},  // other object: batched
+		{map[string]any{"action": "delete", "id": 7, "reason": "other"}, 2}, // other reason: asks
+	} {
+		if _, isErr, text := call(t, cs, "netbox_site_write", c.args); isErr || asked != c.asked || f.writes() != i+1 {
+			t.Errorf("%v: isErr=%v asked=%d writes=%d %s", c.args, isErr, asked, f.writes(), text)
+		}
 	}
 }

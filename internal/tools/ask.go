@@ -40,7 +40,7 @@ func (d Deps) confirm(ctx context.Context, req *mcp.CallToolRequest, w write, is
 			return nil, err
 		}
 		res, _ := req.Params.InputResponses[confirmID].(*mcp.ElicitResult)
-		return nil, personAllowed(res)
+		return nil, allowedMaybeBatch(res, w, in)
 	}
 	if c := req.ClientCapabilities(); c == nil || c.Elicitation == nil {
 		return nil, nil
@@ -50,9 +50,15 @@ func (d Deps) confirm(ctx context.Context, req *mcp.CallToolRequest, w write, is
 	if strings.TrimSpace(w.reason) == "" || len(arr) > d.Config.MaxBulk {
 		return nil, nil
 	}
+	if batched(w, in) {
+		return nil, nil
+	}
 	q := &mcp.ElicitParams{
-		Message:         fmt.Sprintf("Allow %s %s on %s?\nReason: %s", w.tool, w.action, target, strings.TrimSpace(w.reason)),
-		RequestedSchema: map[string]any{"type": "object", "properties": map[string]any{}},
+		Message: fmt.Sprintf("Allow %s %s on %s?\nReason: %s", w.tool, w.action, target, strings.TrimSpace(w.reason)),
+		RequestedSchema: map[string]any{"type": "object", "properties": map[string]any{
+			"batch": map[string]any{"type": "boolean", "default": false, "title": "Apply to the rest of this batch",
+				"description": "For 10 minutes, the same action, reason and settings on other objects run without asking"},
+		}},
 	}
 	// The per-request _meta version is stamped only by clients speaking
 	// 2026-07-28 or later, and is the negotiated one.
@@ -63,7 +69,48 @@ func (d Deps) confirm(ctx context.Context, req *mcp.CallToolRequest, w write, is
 	if err != nil {
 		return nil, fmt.Errorf("could not ask for confirmation in the client (%w); nothing was changed", err)
 	}
-	return nil, personAllowed(res)
+	return nil, allowedMaybeBatch(res, w, in)
+}
+
+// batches holds the calls approved "for the rest of this batch", keyed by
+// tool, action and arguments without the target (id, parent_id), until they
+// expire.
+var batches = struct {
+	sync.Mutex
+	m map[string]time.Time
+}{m: map[string]time.Time{}}
+
+func batchKey(w write, in any) (string, bool) {
+	b, _ := json.Marshal(in)
+	var args map[string]any
+	if json.Unmarshal(b, &args) != nil {
+		return "", false
+	}
+	delete(args, "id")
+	delete(args, "parent_id")
+	b, err := json.Marshal(args)
+	return w.tool + "\x00" + w.action + "\x00" + string(b), err == nil
+}
+
+func batched(w write, in any) bool {
+	k, ok := batchKey(w, in)
+	batches.Lock()
+	defer batches.Unlock()
+	return ok && time.Now().Before(batches.m[k])
+}
+
+// allowedMaybeBatch is personAllowed, and records a batch approval when the
+// person ticked it.
+func allowedMaybeBatch(res *mcp.ElicitResult, w write, in any) error {
+	if err := personAllowed(res); err != nil {
+		return err
+	}
+	if k, ok := batchKey(w, in); ok && res.Content["batch"] == true {
+		batches.Lock()
+		batches.m[k] = time.Now().Add(approvalTTL)
+		batches.Unlock()
+	}
+	return nil
 }
 
 // describeBody names the objects of a bulk body for the question.
